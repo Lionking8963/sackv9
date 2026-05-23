@@ -1,0 +1,2165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1e293b">
+<title>SacTrack</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; font-family: -apple-system, system-ui, sans-serif; background: #0f172a; color: #f1f5f9; user-select: none; }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; align-items: center; padding: 10px 14px; background: #1e293b; border-bottom: 1px solid #334155; gap: 8px; }
+  header h1 { font-size: 18px; flex: 1; }
+  header .count { font-size: 14px; color: #94a3b8; }
+  header .sync-dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+  header .sync-dot.online { background: #22c55e; }
+  header .sync-dot.pending { background: #eab308; animation: pulse 1s infinite; }
+  header .sync-dot.error { background: #ef4444; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  nav { display: flex; background: #1e293b; border-bottom: 1px solid #334155; overflow-x: auto; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex: 1; min-width: 54px; padding: 9px 4px; background: none; border: none; color: #94a3b8; font-size: 11px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.2; }
+  nav button .nav-icon { font-size: 18px; }
+  nav button.active { color: #f1f5f9; border-bottom: 3px solid #3b82f6; }
+
+  main { flex: 1; overflow-y: auto; padding: 12px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* Régions grid */
+  .regions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .region-btn { padding: 22px 12px; border-radius: 12px; border: none; color: white; font-size: 18px; font-weight: 700; cursor: pointer; position: relative; min-height: 90px; box-shadow: 0 4px 8px rgba(0,0,0,0.3); }
+  .region-btn:active { transform: scale(0.97); }
+  .region-btn .badge { position: absolute; top: 6px; right: 8px; background: rgba(0,0,0,0.4); padding: 3px 8px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .add-region { background: #334155; color: #94a3b8; border: 2px dashed #475569; }
+
+  /* Liste sacs - déchargement */
+  .region-filter { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 8px; }
+  .region-filter::-webkit-scrollbar { display: none; }
+  .region-filter button { flex-shrink: 0; padding: 8px 14px; border-radius: 18px; border: none; color: white; font-size: 13px; font-weight: 600; cursor: pointer; opacity: 0.6; }
+  .region-filter button.active { opacity: 1; box-shadow: 0 0 0 2px white; }
+  .bags-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .bag-card { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #1e293b; cursor: pointer; }
+  .bag-card img { width: 100%; height: 100%; object-fit: cover; }
+  .bag-card .region-dot { position: absolute; top: 4px; left: 4px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid white; }
+  .bag-card .check { position: absolute; bottom: 4px; right: 4px; width: 24px; height: 24px; background: rgba(0,0,0,0.5); border: 2px solid white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; }
+  .bag-card.selected { box-shadow: 0 0 0 3px #22c55e; }
+  .bag-card.selected .check { background: #22c55e; }
+  .bag-card.selected .check::after { content: '✓'; color: white; font-size: 16px; }
+  .bag-card .sim { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.7); color: white; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 8px; }
+  .bag-card .sim.high { background: rgba(34,197,94,0.9); }
+  .bag-card .pos-num { position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,0.75); color: white; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 8px; }
+
+  /* Bouton flottant */
+  .fab { position: fixed; bottom: 20px; right: 20px; width: 64px; height: 64px; border-radius: 50%; background: #22c55e; color: white; border: none; font-size: 28px; font-weight: bold; box-shadow: 0 6px 16px rgba(0,0,0,0.4); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .fab:active { transform: scale(0.95); }
+  .fab.danger { background: #ef4444; }
+
+  /* Modal */
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+  .modal.show { display: flex; }
+  .modal-content { background: #1e293b; border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; }
+  .modal-content h2 { margin-bottom: 14px; font-size: 18px; }
+  .modal-content label { display: block; margin: 10px 0 4px; font-size: 13px; color: #94a3b8; }
+  .modal-content input, .modal-content select { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #f1f5f9; font-size: 15px; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .modal-actions button { flex: 1; padding: 12px; border-radius: 8px; border: none; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: #3b82f6; color: white; }
+  .btn-secondary { background: #334155; color: #f1f5f9; }
+  .btn-danger { background: #ef4444; color: white; }
+  .btn-success { background: #22c55e; color: white; }
+
+  /* Color picker */
+  .color-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 8px 0; }
+  .color-swatch { aspect-ratio: 1; border-radius: 8px; border: 3px solid transparent; cursor: pointer; }
+  .color-swatch.selected { border-color: white; }
+
+  /* CAPTURE continue */
+  #capture-view { position: fixed; inset: 0; background: black; z-index: 200; display: none; flex-direction: column; }
+  #capture-view.show { display: flex; }
+  #video { flex: 1; width: 100%; object-fit: cover; background: black; }
+  #capture-top-bar { position: absolute; top: 0; left: 0; right: 0; padding: 12px; display: flex; gap: 10px; align-items: center; background: linear-gradient(180deg, rgba(0,0,0,0.6), transparent); z-index: 2; }
+  #capture-top-bar .btn-close-cam { background: rgba(0,0,0,0.5); color: white; border: none; padding: 10px 14px; border-radius: 8px; font-size: 18px; cursor: pointer; }
+  #capture-top-bar .session-counter { flex: 1; text-align: center; color: white; font-size: 16px; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
+  #capture-top-bar .label-toggle { background: rgba(0,0,0,0.5); color: white; border: 2px solid transparent; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  #capture-top-bar .label-toggle.active { background: #fbbf24; color: #1e293b; border-color: white; }
+  #capture-region-strip { background: rgba(0,0,0,0.7); padding: 8px; display: flex; gap: 6px; overflow-x: auto; }
+  #capture-region-strip::-webkit-scrollbar { display: none; }
+  #capture-region-strip .region-pill { flex-shrink: 0; padding: 8px 14px; border-radius: 18px; border: 3px solid transparent; color: white; font-size: 14px; font-weight: 700; cursor: pointer; opacity: 0.55; min-width: 70px; text-align: center; }
+  #capture-region-strip .region-pill.active { opacity: 1; border-color: white; }
+  #capture-bottom { background: #0f172a; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .btn-capture { width: 76px; height: 76px; border-radius: 50%; background: white; border: 5px solid #334155; cursor: pointer; flex-shrink: 0; }
+  .btn-capture:active { transform: scale(0.93); }
+  .btn-capture.label-mode { border-color: #fbbf24; background: #fef3c7; }
+  .btn-new-wall { flex: 1; padding: 14px 10px; background: #1e293b; color: #f1f5f9; border: 2px solid #475569; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; line-height: 1.3; }
+  .btn-new-wall:active { transform: scale(0.96); background: #334155; }
+  .btn-new-wall .wall-num { font-size: 22px; font-weight: 800; display: block; color: #f97316; }
+  .capture-right-spacer { flex: 1; }
+
+  /* Flash */
+  #flash { position: fixed; inset: 0; background: white; opacity: 0; pointer-events: none; z-index: 250; }
+  #flash.flash { animation: flash 0.25s ease-out; }
+  @keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 60px 20px; color: #64748b; }
+  .empty h3 { margin-bottom: 8px; color: #94a3b8; }
+
+  .photo-preview { max-width: 100%; max-height: 80vh; border-radius: 8px; }
+
+  /* Toast */
+  #toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: #22c55e; color: white; padding: 12px 20px; border-radius: 24px; font-weight: 600; z-index: 300; opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+  #toast.error { background: #ef4444; }
+
+  /* Settings */
+  .settings-section { background: #1e293b; padding: 14px; border-radius: 10px; margin-bottom: 12px; }
+  .settings-section h3 { font-size: 15px; margin-bottom: 10px; color: #94a3b8; }
+  .full-btn { width: 100%; padding: 12px; border-radius: 8px; border: none; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+  .info-line { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px; color: #94a3b8; }
+  .info-line span:last-child { color: #f1f5f9; font-weight: 600; }
+
+  /* ===== STATS ===== */
+  .stat-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .stat-card { background: #1e293b; border-radius: 12px; padding: 14px 12px; text-align: center; }
+  .stat-card .num { font-size: 32px; font-weight: 800; line-height: 1; }
+  .stat-card .lbl { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+  .stat-card.wide { grid-column: 1 / -1; }
+
+  .stats-section { background: #1e293b; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .stats-section h3 { font-size: 13px; color: #94a3b8; margin-bottom: 12px; text-transform: uppercase; letter-spacing: .5px; }
+
+  .region-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .region-bar-name { width: 70px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .region-bar-track { flex: 1; height: 18px; background: #0f172a; border-radius: 6px; overflow: hidden; }
+  .region-bar-fill { height: 100%; border-radius: 6px; transition: width 0.4s ease; min-width: 4px; }
+  .region-bar-count { width: 28px; text-align: right; font-size: 13px; font-weight: 700; color: #f1f5f9; }
+
+  .hour-chart { display: flex; align-items: flex-end; gap: 2px; height: 70px; overflow-x: auto; }
+  .hour-chart::-webkit-scrollbar { display: none; }
+  .hour-col { flex-shrink: 0; width: calc((100% - 23*2px) / 24); min-width: 8px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .hour-bar { width: 100%; border-radius: 2px 2px 0 0; min-height: 2px; }
+  .hour-bar.load-bar { background: #3b82f6; }
+  .hour-bar.unload-bar { background: #22c55e; opacity: 0.75; }
+  .hour-lbl { font-size: 8px; color: #64748b; margin-top: 2px; white-space: nowrap; }
+  .hour-legend { display: flex; gap: 12px; margin-top: 8px; font-size: 11px; color: #94a3b8; }
+  .hour-legend span { display: flex; align-items: center; gap: 4px; }
+  .hour-legend .dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* ===== CAMION ===== */
+  /* Header */
+  .camion-hero { background: #1e293b; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+  .camion-hero-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .camion-hero-title { font-size: 16px; font-weight: 800; }
+  .camion-hero-sub { font-size: 12px; color: #64748b; }
+  .camion-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .camion-chip { padding: 4px 10px; border-radius: 14px; font-size: 12px; font-weight: 700; color: white; }
+
+  /* Schéma murs */
+  .truck-schema { display: flex; align-items: flex-end; gap: 3px; height: 52px; margin-bottom: 4px; }
+  .truck-schema-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+  .truck-schema-bar { width: 100%; border-radius: 3px 3px 0 0; min-height: 4px; }
+  .truck-schema-lbl { font-size: 9px; color: #64748b; }
+  .truck-ends { display: flex; justify-content: space-between; font-size: 10px; color: #64748b; margin-top: 2px; }
+
+  /* Sous-onglets */
+  .camion-subtabs { display: flex; background: #0f172a; border-radius: 10px; padding: 3px; margin-bottom: 10px; gap: 3px; }
+  .camion-subtab { flex: 1; padding: 9px 6px; background: none; border: none; color: #64748b; font-size: 13px; font-weight: 600; border-radius: 8px; cursor: pointer; }
+  .camion-subtab.active { background: #1e293b; color: #f1f5f9; }
+
+  /* Inventaire */
+  .camion-filter { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px; }
+  .camion-filter::-webkit-scrollbar { display: none; }
+  .camion-filter button { flex-shrink: 0; padding: 6px 12px; border-radius: 14px; border: none; color: white; font-size: 12px; font-weight: 600; cursor: pointer; opacity: 0.6; }
+  .camion-filter button.active { opacity: 1; box-shadow: 0 0 0 2px white; }
+
+  .wall-group { margin-bottom: 12px; }
+  .wall-group-header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #1e293b; border-radius: 10px 10px 0 0; border-bottom: 1px solid #334155; }
+  .wall-group-label { font-size: 12px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; flex: 1; }
+  .wall-group-count { font-size: 12px; color: #64748b; }
+  .wall-group-badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; font-weight: 700; }
+
+  .camion-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; background: #1e293b; border-radius: 0 0 10px 10px; padding: 3px; }
+  .camion-grid-item { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #0f172a; cursor: pointer; }
+  .camion-grid-item img { width: 100%; height: 100%; object-fit: cover; }
+  .camion-grid-item .gi-num { position: absolute; top: 3px; left: 3px; background: rgba(0,0,0,0.75); color: white; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; }
+  .camion-grid-item .gi-dot { position: absolute; top: 3px; right: 3px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid white; }
+  .camion-grid-item .gi-wall { position: absolute; bottom: 3px; left: 3px; background: rgba(0,0,0,0.7); color: #94a3b8; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 4px; }
+
+  /* Planning intégré */
+  .plan-btn-big { width: 100%; padding: 16px; border-radius: 12px; border: none; background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: white; font-size: 16px; font-weight: 800; cursor: pointer; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(59,130,246,0.4); }
+  .plan-btn-big:active { transform: scale(0.98); }
+
+  /* ===== SESSION BAR (onglet chargement) ===== */
+  .session-bar { display: flex; align-items: center; gap: 8px; background: #1e293b; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .session-bar .swall { flex: 1; font-size: 13px; color: #94a3b8; }
+  .session-bar .swall strong { color: #f97316; font-size: 16px; }
+  .session-bar .btn-newsession { background: #334155; color: #f1f5f9; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .session-bar .btn-newsession:active { background: #475569; }
+
+  /* ===== WALL GROUPS (onglet déchargement) ===== */
+  .unload-wall-group { margin-bottom: 12px; }
+  .unload-wall-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #1e293b; border-radius: 10px 10px 0 0; border-bottom: 1px solid #334155; }
+  .unload-wall-label { font-size: 12px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: .4px; flex: 1; }
+  .unload-wall-count { font-size: 12px; color: #64748b; }
+  .unload-wall-access { font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+  .uwaccess-direct { background: #14532d; color: #4ade80; }
+  .uwaccess-warn   { background: #7c2d12; color: #fb923c; }
+  .unload-wall-body { background: #1e293b; border-radius: 0 0 10px 10px; padding: 6px; }
+  .unload-wall-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; padding: 4px; }
+
+  /* ===== PLANNING DÉCHARGEMENT ===== */
+  .plan-phase { background: #1e293b; border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+  .plan-phase-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #334155; }
+  .plan-phase-priority { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 10px; background: #0f172a; color: #94a3b8; white-space: nowrap; }
+  .plan-phase-priority.p1 { background: #22c55e; color: white; }
+  .plan-phase-priority.p2 { background: #3b82f6; color: white; }
+  .plan-phase-priority.p3 { background: #f97316; color: white; }
+  .plan-phase-name { font-size: 15px; font-weight: 700; flex: 1; }
+  .plan-phase-meta { font-size: 12px; color: #64748b; white-space: nowrap; }
+  .plan-cost { display: flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 12px; color: #94a3b8; background: #0f172a; }
+  .plan-cost .cost-badge { padding: 2px 8px; border-radius: 8px; font-weight: 700; font-size: 11px; }
+  .plan-cost .cost-ok   { background: #14532d; color: #4ade80; }
+  .plan-cost .cost-warn { background: #7c2d12; color: #fb923c; }
+  .plan-bag-row { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid #1e293b; background: #0f172a05; }
+  .plan-bag-row:first-child { border-top: none; }
+  .plan-bag-num { width: 28px; font-size: 13px; font-weight: 700; color: #64748b; text-align: center; flex-shrink: 0; }
+  .plan-bag-thumb { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: #1e293b; }
+  .plan-bag-info { flex: 1; min-width: 0; }
+  .plan-bag-depth { font-size: 12px; color: #94a3b8; }
+  .plan-bag-access { font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 600; flex-shrink: 0; }
+  .access-direct { background: #14532d; color: #4ade80; }
+  .access-move   { background: #1e3a5f; color: #60a5fa; }
+  .plan-note { font-size: 12px; color: #64748b; text-align: center; padding: 8px 0 4px; }
+
+  /* ===== MODULE ANTI-ERREUR / QUARANTAINE ===== */
+  nav button { position: relative; }
+  nav .qbadge { position: absolute; top: 4px; right: 6px; background: #ef4444; color: white; font-size: 10px; font-weight: 800; min-width: 16px; height: 16px; line-height: 16px; border-radius: 8px; padding: 0 4px; }
+  .bag-card .qreason { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.78); color: #fbbf24; font-size: 10px; font-weight: 700; padding: 2px 4px; text-align: center; }
+  .quar-head { background: #1e293b; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .quar-head p { font-size: 12px; color: #94a3b8; line-height: 1.45; margin-bottom: 10px; }
+  .toggle-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #0f172a; }
+  .toggle-line:last-child { border-bottom: none; }
+  .toggle-line .tl-txt { font-size: 14px; font-weight: 600; color: #f1f5f9; }
+  .toggle-line .tl-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .toggle-line input[type=checkbox] { width: 22px; height: 22px; flex-shrink: 0; }
+  .toggle-line select { width: auto; padding: 6px 8px; font-size: 13px; flex-shrink: 0; }
+  #toast.warn { background: #f97316; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <h1>SacTrack</h1>
+    <span class="count" id="total-count">0 sacs</span>
+    <div class="sync-dot" id="sync-dot" title="Statut sync"></div>
+  </header>
+
+  <nav>
+    <button data-view="load" class="active"><span class="nav-icon">📥</span>Charger</button>
+    <button data-view="unload"><span class="nav-icon">📤</span>Décharger</button>
+    <button data-view="search"><span class="nav-icon">🔍</span>Chercher</button>
+    <button data-view="stats"><span class="nav-icon">📊</span>Stats</button>
+    <button data-view="camion"><span class="nav-icon">🚛</span>Camion</button>
+    <button data-view="quarantine"><span class="nav-icon">⚠️</span>À&nbsp;valider<span class="qbadge" id="quarantine-badge" style="display:none;">0</span></button>
+    <button data-view="settings"><span class="nav-icon">⚙️</span>Réglages</button>
+  </nav>
+
+  <main>
+    <!-- CHARGER -->
+    <section id="view-load" class="view active">
+      <div class="session-bar">
+        <div class="swall">🧱 Mur en cours : <strong id="session-wall-display">1</strong></div>
+        <button class="btn-newsession" onclick="newLoadSession()">🔄 Nouvelle session</button>
+      </div>
+      <div class="regions-grid" id="regions-grid"></div>
+    </section>
+
+    <!-- DÉCHARGER -->
+    <section id="view-unload" class="view">
+      <div class="region-filter" id="region-filter"></div>
+      <div id="bags-walls"></div>
+      <div class="empty" id="bags-empty" style="display:none;">
+        <h3>Aucun sac</h3>
+        <p>Sélectionne une région ou ajoute des sacs en mode Chargement</p>
+      </div>
+    </section>
+
+    <!-- CHERCHER -->
+    <section id="view-search" class="view">
+      <button class="btn-primary full-btn" style="margin-bottom:14px;" onclick="startSearchCapture()">📷 Photographier un sac à rechercher</button>
+      <div id="search-query" style="display:none;text-align:center;margin-bottom:14px;">
+        <img id="search-query-img" style="max-height:170px;border-radius:10px;border:2px solid #3b82f6;">
+        <div style="color:#94a3b8;font-size:13px;margin-top:6px;">Sacs enregistrés les plus ressemblants</div>
+      </div>
+      <div class="bags-grid" id="search-results"></div>
+      <div class="empty" id="search-empty">
+        <h3>Recherche visuelle</h3>
+        <p>Prends un sac en photo : l'app retrouve les sacs déjà enregistrés qui lui ressemblent le plus. 100% hors ligne.</p>
+      </div>
+    </section>
+
+    <!-- STATS -->
+    <section id="view-stats" class="view">
+      <div class="stat-cards">
+        <div class="stat-card">
+          <div class="num" id="stat-total" style="color:#3b82f6;">0</div>
+          <div class="lbl">En stock</div>
+        </div>
+        <div class="stat-card">
+          <div class="num" id="stat-regions" style="color:#a855f7;">0</div>
+          <div class="lbl">Régions</div>
+        </div>
+        <div class="stat-card">
+          <div class="num" id="stat-today-load" style="color:#22c55e;">0</div>
+          <div class="lbl">Chargés aujourd'hui</div>
+        </div>
+        <div class="stat-card">
+          <div class="num" id="stat-today-unload" style="color:#f97316;">0</div>
+          <div class="lbl">Déchargés aujourd'hui</div>
+        </div>
+      </div>
+
+      <div class="stats-section">
+        <h3>Stock par région</h3>
+        <div id="stats-region-bars"></div>
+      </div>
+
+      <div class="stats-section">
+        <h3>Activité par heure — dernières 24h</h3>
+        <div class="hour-chart" id="hour-chart"></div>
+        <div class="hour-legend">
+          <span><div class="dot" style="background:#3b82f6;"></div>Chargements</span>
+          <span><div class="dot" style="background:#22c55e;opacity:0.75;"></div>Déchargements</span>
+        </div>
+      </div>
+
+      <div class="stats-section">
+        <h3>Cadence</h3>
+        <div class="info-line"><span>Chargés (3 jours)</span><span id="stat-3d-load">—</span></div>
+        <div class="info-line"><span>Déchargés (3 jours)</span><span id="stat-3d-unload">—</span></div>
+        <div class="info-line"><span>Moy. par heure (24h)</span><span id="stat-avg">—</span></div>
+        <div class="info-line"><span>Heure de pointe</span><span id="stat-peak">—</span></div>
+        <button class="btn-primary full-btn" onclick="sendStatsToSheet()">📊 Envoyer les stats au tableur</button>
+        <button class="btn-danger full-btn" onclick="confirmWipeStats()">🗑️ Effacer les statistiques locales</button>
+      </div>
+    </section>
+
+    <!-- CAMION -->
+    <section id="view-camion" class="view">
+
+      <!-- Hero header : titre + chips régions + schéma murs -->
+      <div class="camion-hero">
+        <div class="camion-hero-top">
+          <div>
+            <div class="camion-hero-title" id="camion-title">Camion vide</div>
+            <div class="camion-hero-sub" id="camion-sub">Aucun sac chargé</div>
+          </div>
+        </div>
+        <div class="camion-chips" id="camion-chips"></div>
+        <!-- Schéma murs (fond → portière) -->
+        <div class="truck-schema" id="truck-schema"></div>
+        <div class="truck-ends"><span>🟢 Portière</span><span>⬛ Fond</span></div>
+      </div>
+
+      <!-- Sous-onglets -->
+      <div class="camion-subtabs">
+        <button class="camion-subtab active" data-ctab="inventory" onclick="switchCamionTab('inventory')">📋 Inventaire</button>
+        <button class="camion-subtab" data-ctab="planning" onclick="switchCamionTab('planning')">🧮 Planning</button>
+      </div>
+
+      <!-- Sous-onglet Inventaire -->
+      <div id="camion-tab-inventory">
+        <div class="camion-filter" id="camion-filter"></div>
+        <div id="camion-walls"></div>
+        <div class="empty" id="camion-empty" style="display:none;">
+          <h3>Camion vide</h3>
+          <p>Charge des sacs depuis l'onglet 📥</p>
+        </div>
+      </div>
+
+      <!-- Sous-onglet Planning -->
+      <div id="camion-tab-planning" style="display:none;">
+        <button class="plan-btn-big" id="btn-plan" onclick="launchUnloadingPlan()">
+          🧮 Calculer le planning de déchargement
+        </button>
+        <div id="plan-results"></div>
+      </div>
+
+    </section>
+
+    <!-- QUARANTAINE / À VALIDER -->
+    <section id="view-quarantine" class="view">
+      <div class="quar-head">
+        <p>Photos détectées comme possibles erreurs (prises trop vite, quasi-identiques, ou sans sac visible). Elles ne sont <strong>pas comptées</strong> tant qu'elles ne sont pas validées. Valide celles qui sont de vrais sacs : elles rejoignent alors le stock et le tableur. Rejette les vraies erreurs.</p>
+        <button class="btn-success full-btn" id="quar-validate-all" onclick="validateAllQuarantine()" style="margin-top:0;">✅ Tout valider</button>
+      </div>
+      <div class="bags-grid" id="quarantine-grid"></div>
+      <div class="empty" id="quarantine-empty">
+        <h3>Rien à valider</h3>
+        <p>Aucune photo suspecte. Tout est propre !</p>
+      </div>
+    </section>
+
+    <!-- RÉGLAGES -->
+    <section id="view-settings" class="view">
+      <div class="settings-section">
+        <h3>RÉGIONS</h3>
+        <div id="regions-list"></div>
+        <button class="btn-primary full-btn" onclick="openRegionModal()">+ Ajouter une région</button>
+      </div>
+
+      <div class="settings-section">
+        <h3>DÉTECTION ANTI-ERREUR</h3>
+        <div class="toggle-line">
+          <div><div class="tl-txt">Double déclenchement</div><div class="tl-sub">Met en quarantaine 2 photos prises en moins d'1 s</div></div>
+          <input type="checkbox" id="det-toofast" onchange="updateDetection()">
+        </div>
+        <div class="toggle-line">
+          <div><div class="tl-txt">Photo quasi-identique</div><div class="tl-sub">Détecte le même sac photographié 2 fois de suite</div></div>
+          <input type="checkbox" id="det-duplicate" onchange="updateDetection()">
+        </div>
+        <div class="toggle-line">
+          <div><div class="tl-txt">Sac absent (image vide)</div><div class="tl-sub">Sensibilité de la détection « pas de sac »</div></div>
+          <select id="det-nobag" onchange="updateDetection()">
+            <option value="off">Désactivé</option>
+            <option value="basse">Basse</option>
+            <option value="moyenne">Moyenne</option>
+            <option value="haute">Haute</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>SYNCHRO GOOGLE SHEETS</h3>
+        <div class="info-line"><span>État</span><span id="sync-state">Désactivée</span></div>
+        <div class="info-line"><span>Sacs en attente</span><span id="sync-queue-count">0</span></div>
+        <div class="info-line"><span>Dernière sync</span><span id="sync-last">—</span></div>
+        <label style="display:block;margin-top:8px;font-size:13px;color:#94a3b8;">URL du webhook Google Apps Script</label>
+        <input type="text" id="webhook-url" placeholder="https://script.google.com/macros/s/..../exec" style="width:100%;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#f1f5f9;font-size:13px;margin-top:4px;">
+        <label style="display:block;margin-top:8px;font-size:13px;color:#94a3b8;">Nom de cet appareil</label>
+        <input type="text" id="device-name" placeholder="ex. Tel-1" style="width:100%;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#f1f5f9;font-size:13px;margin-top:4px;">
+        <button class="btn-primary full-btn" onclick="saveSyncSettings()">Enregistrer</button>
+        <button class="btn-secondary full-btn" onclick="flushQueue(true)">🔄 Synchroniser maintenant</button>
+        <button class="btn-secondary full-btn" onclick="testWebhook()">🧪 Tester la connexion</button>
+        <button class="btn-danger full-btn" onclick="resetSheets()" style="margin-top:16px;background:#7f1d1d;border:1px solid #ef4444;color:#fca5a5;">⚠️ Réinitialiser Google Sheets</button>
+      </div>
+
+      <div class="settings-section">
+        <h3>DONNÉES</h3>
+        <button class="btn-secondary full-btn" onclick="exportData()">📥 Exporter en JSON</button>
+        <button class="btn-danger full-btn" onclick="confirmWipe()">🗑️ Effacer tous les sacs</button>
+      </div>
+
+      <p style="margin-top:24px;color:#64748b;font-size:12px;text-align:center;">SacTrack v6 — local + Google Sheets + anti-erreur</p>
+    </section>
+  </main>
+</div>
+
+<!-- FAB déchargement -->
+<button class="fab danger" id="fab-validate" style="display:none;" onclick="validateUnload()">✓</button>
+
+<!-- CAPTURE EN CONTINU -->
+<div id="capture-view">
+  <video id="video" autoplay playsinline muted></video>
+  <div id="capture-top-bar">
+    <button class="btn-close-cam" onclick="cancelCapture()">✕</button>
+    <div class="session-counter" id="session-counter">0 sac · session</div>
+    <button class="label-toggle" id="label-toggle" onclick="toggleLabelMode()">📋 Étiquette</button>
+  </div>
+  <div id="capture-region-strip"></div>
+  <div id="capture-bottom">
+    <button class="btn-new-wall" id="btn-new-wall" onclick="nextWall()">
+      <span class="wall-num" id="wall-num-display">1</span>
+      🧱 Nouveau mur
+    </button>
+    <button class="btn-capture" id="btn-capture" onclick="takePhoto()"></button>
+    <div class="capture-right-spacer"></div>
+  </div>
+</div>
+
+<div id="flash"></div>
+
+<!-- MODAL RÉGION -->
+<div class="modal" id="region-modal">
+  <div class="modal-content">
+    <h2 id="region-modal-title">Nouvelle région</h2>
+    <label>Nom</label>
+    <input type="text" id="region-name" placeholder="ex. Paris">
+    <label>Couleur</label>
+    <div class="color-grid" id="color-grid"></div>
+    <label>Couleur personnalisée</label>
+    <input type="color" id="region-color-custom" oninput="pickColorCustom(this.value)" style="width:100%;height:46px;padding:2px;border:1px solid #334155;border-radius:8px;background:#0f172a;cursor:pointer;">
+    <div class="modal-actions">
+      <button class="btn-secondary" onclick="closeRegionModal()">Annuler</button>
+      <button class="btn-danger" id="region-delete-btn" style="display:none;" onclick="deleteRegion()">Suppr.</button>
+      <button class="btn-primary" onclick="saveRegion()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL DÉTAIL SAC (déchargement / long-press) -->
+<div class="modal" id="bag-detail-modal">
+  <div class="modal-content">
+    <h2 id="detail-modal-title">Sac</h2>
+    <img class="photo-preview" id="detail-photo">
+    <div id="detail-info" style="margin-top:10px;font-size:13px;color:#94a3b8;"></div>
+    <img class="photo-preview" id="detail-label-photo" style="margin-top:10px;display:none;">
+    <div class="modal-actions" id="detail-modal-actions">
+      <!-- actions injectées dynamiquement selon le contexte -->
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ========== BASE DE DONNÉES ==========
+const DB_NAME = 'sactrack';
+const DB_VERSION = 4; // v4 : ajout du store 'quarantine' (module anti-erreur)
+let db;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('bags')) {
+        const s = d.createObjectStore('bags', { keyPath: 'id', autoIncrement: true });
+        s.createIndex('region', 'regionId', { unique: false });
+        s.createIndex('createdAt', 'createdAt', { unique: false });
+      }
+      if (!d.objectStoreNames.contains('regions')) {
+        d.createObjectStore('regions', { keyPath: 'id', autoIncrement: true });
+      }
+      if (!d.objectStoreNames.contains('syncQueue')) {
+        d.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
+      }
+      if (!d.objectStoreNames.contains('settings')) {
+        d.createObjectStore('settings', { keyPath: 'key' });
+      }
+      // v3 : historique persistant des événements
+      if (!d.objectStoreNames.contains('history')) {
+        const h = d.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
+        h.createIndex('timestamp', 'timestamp', { unique: false });
+        h.createIndex('event', 'event', { unique: false });
+      }
+      // v4 : photos suspectes en attente de validation (module anti-erreur)
+      if (!d.objectStoreNames.contains('quarantine')) {
+        const q = d.createObjectStore('quarantine', { keyPath: 'id', autoIncrement: true });
+        q.createIndex('createdAt', 'createdAt', { unique: false });
+      }
+    };
+    req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+    req.onerror = (e) => reject(e);
+  });
+}
+function tx(store, mode = 'readonly') { return db.transaction(store, mode).objectStore(store); }
+function dbAdd(store, value) { return new Promise((res, rej) => { const r = tx(store, 'readwrite').add(value); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function dbPut(store, value) { return new Promise((res, rej) => { const r = tx(store, 'readwrite').put(value); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function dbGet(store, key) { return new Promise((res, rej) => { const r = tx(store).get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function dbDelete(store, key) { return new Promise((res, rej) => { const r = tx(store, 'readwrite').delete(key); r.onsuccess = () => res(); r.onerror = () => rej(r.error); }); }
+function dbAll(store) { return new Promise((res, rej) => { const r = tx(store).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function dbClear(store) { return new Promise((res, rej) => { const r = tx(store, 'readwrite').clear(); r.onsuccess = () => res(); r.onerror = () => rej(r.error); }); }
+function dbByIndex(store, indexName, value) { return new Promise((res, rej) => { const r = tx(store).index(indexName).getAll(value); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function dbCount(store) { return new Promise((res, rej) => { const r = tx(store).count(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+
+// ========== ÉTAT ==========
+const PALETTE = ['#ef4444','#f97316','#eab308','#22c55e','#14b8a6','#0ea5e9','#6366f1','#a855f7','#ec4899','#f43f5e','#84cc16','#64748b'];
+let regions = [];
+let currentView = 'load';
+let currentFilterRegion = null;
+let camionFilterRegion = null;
+let selectedBags = new Set();
+let stream = null;
+let editingRegionId = null;
+let pickedColor = PALETTE[0];
+let detailBagId = null;
+let detailContext = 'unload'; // 'unload' | 'search' | 'camion'
+
+// Capture continue
+let captureActiveRegionId = null;
+let captureLabelMode = false;
+let captureSessionCount = 0;
+let captureWallNumber = 1;   // numéro du mur en cours de chargement
+let lastBagIdForLabel = null;
+let capturePurpose = 'load'; // 'load' | 'search'
+
+// Module anti-erreur (détection de photos prises par erreur)
+let lastCaptureTime = 0;     // horodatage de la dernière photo "sac" prise
+let lastPhash = null;        // empreinte perceptuelle de la dernière photo prise
+const DET_MIN_INTERVAL_MS = 1000;  // < 1 s entre 2 photos => double déclenchement
+const DET_DUP_THRESHOLD   = 6;     // distance de Hamming max (/64) => quasi-identique
+// Seuils d'écart-type (luminance, échantillon 4x4) sous lesquels l'image est jugée "vide".
+// Volontairement bas pour ne flaguer que des images vraiment uniformes (sol, mur, flou).
+const DET_NOBAG_THRESHOLDS = { basse: 8, moyenne: 15, haute: 26 };
+
+// Recherche visuelle
+let searchResults = [];
+let lastSearchQueryPhoto = null;
+
+// Sync
+let settings = {
+  webhookUrl: '', deviceName: 'Tel-1', lastSyncAt: null, currentWall: 1,
+  detection: { tooFast: true, duplicate: true, noBag: 'moyenne' }
+};
+let syncing = false;
+
+const DET_REASON_LABEL = { too_fast: '⏱️ trop rapide', duplicate: '🔁 doublon', no_bag: '🚫 sac absent' };
+function detReasonsText(reasonStr) {
+  if (!reasonStr) return '';
+  return reasonStr.split('+').map(r => DET_REASON_LABEL[r] || r).join(' · ');
+}
+// Écart-type de luminance à partir du tableau color (16 px × RGB) de computeFeatures
+function contentStd(colorArr) {
+  if (!colorArr || colorArr.length < 3) return 999;
+  const lum = [];
+  for (let i = 0; i + 2 < colorArr.length; i += 3) {
+    lum.push(0.299 * colorArr[i] + 0.587 * colorArr[i + 1] + 0.114 * colorArr[i + 2]);
+  }
+  const m = lum.reduce((a, b) => a + b, 0) / lum.length;
+  let v = 0; for (const x of lum) v += (x - m) * (x - m);
+  return Math.sqrt(v / lum.length);
+}
+
+// ========== INIT ==========
+async function init() {
+  await openDB();
+  regions = await dbAll('regions');
+  if (regions.length === 0) {
+
+    const seed = [
+      { name: 'Paris', color: '#ef4444' },
+      { name: 'Lyon', color: '#22c55e' },
+      { name: 'Marseille', color: '#0ea5e9' },
+      { name: 'Bordeaux', color: '#a855f7' }
+    ];
+    for (const r of seed) await dbAdd('regions', r);
+    regions = await dbAll('regions');
+  }
+  await loadSettings();
+  // Restaurer le numéro de mur persisté
+  captureWallNumber = settings.currentWall || 1;
+  const wdisp = document.getElementById('session-wall-display');
+  if (wdisp) wdisp.textContent = captureWallNumber;
+  const wnum = document.getElementById('wall-num-display');
+  if (wnum) wnum.textContent = captureWallNumber;
+  render();
+  setupNav();
+  setupSyncListeners();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  setTimeout(() => flushQueue(false), 1500);
+  setInterval(() => flushQueue(false), 30000);
+}
+
+function setupNav() {
+  document.querySelectorAll('nav button').forEach(b => { b.onclick = () => switchView(b.dataset.view); });
+}
+function setupSyncListeners() {
+  window.addEventListener('online', () => { updateSyncDot(); flushQueue(false); });
+  window.addEventListener('offline', updateSyncDot);
+}
+
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.remove('active'));
+  document.getElementById('view-' + v).classList.add('active');
+  selectedBags.clear();
+  document.getElementById('fab-validate').style.display = 'none';
+  render();
+}
+
+// ========== RENDER ==========
+async function render() {
+  await refreshTotalCount();
+  await updateQuarantineBadge();
+  updateSyncDot();
+  if (currentView === 'load') await renderLoad();
+  else if (currentView === 'unload') await renderUnload();
+  else if (currentView === 'search') renderSearchResults();
+  else if (currentView === 'stats') await renderStats();
+  else if (currentView === 'camion') await renderCamion();
+  else if (currentView === 'quarantine') await renderQuarantine();
+  else if (currentView === 'settings') await renderSettings();
+}
+
+async function updateQuarantineBadge() {
+  const n = await dbCount('quarantine');
+  const badge = document.getElementById('quarantine-badge');
+  if (badge) { badge.textContent = n; badge.style.display = n > 0 ? 'block' : 'none'; }
+}
+
+async function refreshTotalCount() {
+  const n = await dbCount('bags');
+  document.getElementById('total-count').textContent = n + ' sac' + (n > 1 ? 's' : '');
+}
+
+// ========== CHARGER ==========
+async function renderLoad() {
+  const grid = document.getElementById('regions-grid');
+  const all = await dbAll('bags');
+  const counts = {};
+  for (const b of all) counts[b.regionId] = (counts[b.regionId] || 0) + 1;
+  grid.innerHTML = '';
+  for (const r of regions) {
+    const btn = document.createElement('button');
+    btn.className = 'region-btn';
+    btn.style.background = r.color;
+    btn.innerHTML = `<span class="badge">${counts[r.id] || 0}</span>${r.name}`;
+    btn.onclick = () => startCapture(r.id);
+    grid.appendChild(btn);
+  }
+  const add = document.createElement('button');
+  add.className = 'region-btn add-region';
+  add.textContent = '+ Région';
+  add.onclick = () => openRegionModal();
+  grid.appendChild(add);
+}
+
+// ========== DÉCHARGER ==========
+async function renderUnload() {
+  const filter   = document.getElementById('region-filter');
+  const wallsEl  = document.getElementById('bags-walls');
+  const empty    = document.getElementById('bags-empty');
+
+  const allBags = await dbAll('bags');
+  // Déterminer les murs (même logique que renderCamion)
+  const hasExplicit = allBags.some(b => b.wallNumber !== undefined && b.wallNumber !== null);
+  const N = allBags.length;
+  const numWalls = hasExplicit
+    ? Math.max(1, ...allBags.map(b => b.wallNumber || 1))
+    : Math.min(N || 1, TRUCK_MAX_WALLS);
+
+  allBags.sort((a, b) => a.createdAt - b.createdAt); // fond→portière
+  allBags.forEach((b, i) => {
+    b._loadWall = hasExplicit ? (b.wallNumber || 1)
+      : Math.min(numWalls, Math.floor(i * numWalls / Math.max(N - 1, 1)) + 1);
+  });
+
+  // Filtre région
+  filter.innerHTML = '';
+  const counts = {};
+  for (const b of allBags) counts[b.regionId] = (counts[b.regionId] || 0) + 1;
+  const allBtn = document.createElement('button');
+  allBtn.textContent = 'Toutes';
+  allBtn.style.background = '#475569';
+  if (currentFilterRegion === null) allBtn.classList.add('active');
+  allBtn.onclick = () => { currentFilterRegion = null; selectedBags.clear(); renderUnload(); };
+  filter.appendChild(allBtn);
+  for (const r of regions) {
+    if (!counts[r.id]) continue;
+    const btn = document.createElement('button');
+    btn.textContent = `${r.name} (${counts[r.id]})`;
+    btn.style.background = r.color;
+    if (currentFilterRegion === r.id) btn.classList.add('active');
+    btn.onclick = () => { currentFilterRegion = r.id; selectedBags.clear(); renderUnload(); };
+    filter.appendChild(btn);
+  }
+
+  const bags = currentFilterRegion === null ? allBags : allBags.filter(b => b.regionId === currentFilterRegion);
+  empty.style.display = bags.length === 0 ? 'block' : 'none';
+  wallsEl.innerHTML = '';
+
+  // Grouper par mur, portière (numWalls) → fond (1)
+  const wallGroups = {};
+  for (const b of bags) {
+    if (!wallGroups[b._loadWall]) wallGroups[b._loadWall] = [];
+    wallGroups[b._loadWall].push(b);
+  }
+  const wallKeys = Object.keys(wallGroups).map(Number).sort((a, b) => b - a); // portière d'abord
+
+  for (const w of wallKeys) {
+    const wBags = wallGroups[w];
+    const isPortiere = w === numWalls;
+    const isFond     = w === 1;
+    const wallLabel  = isPortiere ? `Mur ${w} — Portière 🟢` : isFond ? `Mur ${w} — Fond ⬛` : `Mur ${w}`;
+
+    // Accessibilité de ce mur : murs devant lui (portière-side) tous vides ?
+    const wallsInFront = wallKeys.filter(k => k > w);
+    const bagsInFront  = wallsInFront.reduce((s, k) => s + (wallGroups[k] ? wallGroups[k].length : 0), 0);
+    const accessBadge  = bagsInFront === 0
+      ? `<span class="unload-wall-access uwaccess-direct">✓ Accessible</span>`
+      : `<span class="unload-wall-access uwaccess-warn">${bagsInFront} devant</span>`;
+
+    const group = document.createElement('div');
+    group.className = 'unload-wall-group';
+
+    const hdr = document.createElement('div');
+    hdr.className = 'unload-wall-header';
+    hdr.innerHTML = `
+      <div class="unload-wall-label">${wallLabel}</div>
+      ${accessBadge}
+      <div class="unload-wall-count">${wBags.length} sac${wBags.length > 1 ? 's' : ''}</div>`;
+    group.appendChild(hdr);
+
+    const body = document.createElement('div');
+    body.className = 'unload-wall-body';
+    const grid = document.createElement('div');
+    grid.className = 'unload-wall-grid';
+
+    for (const b of wBags) {
+      const region = regions.find(r => r.id === b.regionId);
+      const card = document.createElement('div');
+      card.className = 'bag-card';
+      if (selectedBags.has(b.id)) card.classList.add('selected');
+      card.innerHTML = `<img src="${b.photo}" alt=""><div class="region-dot" style="background:${region ? region.color : '#64748b'}"></div><div class="check"></div>`;
+      let lpt;
+      card.addEventListener('touchstart', () => { lpt = setTimeout(() => openBagDetail(b.id, 'unload'), 500); });
+      card.addEventListener('touchend',   () => clearTimeout(lpt));
+      card.addEventListener('touchmove',  () => clearTimeout(lpt));
+      card.onclick = () => toggleBagSelection(b.id);
+      grid.appendChild(card);
+    }
+    body.appendChild(grid);
+    group.appendChild(body);
+    wallsEl.appendChild(group);
+  }
+
+  document.getElementById('fab-validate').style.display = selectedBags.size > 0 ? 'flex' : 'none';
+  document.getElementById('fab-validate').innerHTML = '✓ ' + selectedBags.size;
+}
+
+// ========== STATS ==========
+async function renderStats() {
+  const allBags = await dbAll('bags');
+  const history = await dbAll('history');
+  const now = Date.now();
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  const t0 = todayStart.getTime();
+  const h24ago = now - 24 * 3600 * 1000;
+  const d3ago  = now - 3  * 24 * 3600 * 1000;
+
+  // totaux
+  document.getElementById('stat-total').textContent = allBags.length;
+  document.getElementById('stat-regions').textContent = regions.length;
+
+  // aujourd'hui
+  const todayLoads   = history.filter(h => h.event === 'load'   && h.timestamp >= t0).length;
+  const todayUnloads = history.filter(h => h.event === 'unload' && h.timestamp >= t0).length;
+  document.getElementById('stat-today-load').textContent   = todayLoads;
+  document.getElementById('stat-today-unload').textContent = todayUnloads;
+
+  // barres par région (stock actuel)
+  const counts = {};
+  for (const b of allBags) counts[b.regionId] = (counts[b.regionId] || 0) + 1;
+  const maxCount = Math.max(1, ...Object.values(counts));
+  const barsEl = document.getElementById('stats-region-bars');
+  barsEl.innerHTML = '';
+  for (const r of regions) {
+    const c = counts[r.id] || 0;
+    const pct = Math.round((c / maxCount) * 100);
+    const row = document.createElement('div');
+    row.className = 'region-bar-row';
+    row.innerHTML = `
+      <div class="region-bar-name" title="${r.name}">${r.name}</div>
+      <div class="region-bar-track">
+        <div class="region-bar-fill" style="width:${pct}%;background:${r.color};"></div>
+      </div>
+      <div class="region-bar-count">${c}</div>`;
+    barsEl.appendChild(row);
+  }
+  if (regions.length === 0) barsEl.innerHTML = '<div style="color:#64748b;font-size:13px;">Aucune région</div>';
+
+  // ── Graphique HORAIRE (dernières 24h, colonne = 1 heure) ──
+  const hours = [];
+  let peakLoads = 0, peakHour = -1;
+  for (let i = 23; i >= 0; i--) {
+    const hStart = now - (i + 1) * 3600 * 1000;
+    const hEnd   = now - i       * 3600 * 1000;
+    const loads   = history.filter(h => h.event === 'load'   && h.timestamp >= hStart && h.timestamp < hEnd).length;
+    const unloads = history.filter(h => h.event === 'unload' && h.timestamp >= hStart && h.timestamp < hEnd).length;
+    const labelDate = new Date(hEnd);
+    const hLabel = labelDate.getHours();
+    // afficher label toutes les 4h ou à l'heure ronde la plus proche
+    const showLabel = hLabel % 4 === 0;
+    hours.push({ loads, unloads, label: showLabel ? hLabel + 'h' : '' });
+    if (loads > peakLoads) { peakLoads = loads; peakHour = new Date(hStart).getHours(); }
+  }
+  const maxH = Math.max(1, ...hours.map(h => Math.max(h.loads, h.unloads)));
+  const chartEl = document.getElementById('hour-chart');
+  chartEl.innerHTML = '';
+  for (const h of hours) {
+    const col = document.createElement('div');
+    col.className = 'hour-col';
+    const lH = Math.round((h.loads   / maxH) * 58);
+    const uH = Math.round((h.unloads / maxH) * 58);
+    col.innerHTML = `
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;width:100%;gap:1px;">
+        <div class="hour-bar load-bar"   style="height:${lH}px;" title="${h.loads} chargés"></div>
+        <div class="hour-bar unload-bar" style="height:${uH}px;" title="${h.unloads} déchargés"></div>
+      </div>
+      <div class="hour-lbl">${h.label}</div>`;
+    chartEl.appendChild(col);
+  }
+
+  // ── Cadence ──
+  const d3loads   = history.filter(h => h.event === 'load'   && h.timestamp >= d3ago).length;
+  const d3unloads = history.filter(h => h.event === 'unload' && h.timestamp >= d3ago).length;
+  const h24loads  = history.filter(h => h.event === 'load'   && h.timestamp >= h24ago).length;
+  // moy/heure sur les 24 dernières heures (arrondi à 1 décimale)
+  const avgPerHour = (h24loads / 24).toFixed(1);
+  document.getElementById('stat-3d-load').textContent   = d3loads;
+  document.getElementById('stat-3d-unload').textContent = d3unloads;
+  document.getElementById('stat-avg').textContent       = avgPerHour + ' / h';
+  document.getElementById('stat-peak').textContent      = peakLoads > 0 ? peakHour + 'h (' + peakLoads + ' sacs)' : '—';
+}
+
+// ========== EXPORT STATS → GOOGLE SHEETS ==========
+async function sendStatsToSheet() {
+  if (!settings.webhookUrl) { toast('Configure d\'abord l\'URL du webhook', true); return; }
+  if (!navigator.onLine) { toast('Hors ligne', true); return; }
+
+  const allBags = await dbAll('bags');
+  const history = await dbAll('history');
+  const now = Date.now();
+  const h24ago = now - 24 * 3600 * 1000;
+  const d3ago  = now - 3 * 24 * 3600 * 1000;
+
+  // Répartition stock par région
+  const counts = {};
+  for (const b of allBags) counts[b.regionId] = (counts[b.regionId] || 0) + 1;
+  const regionBreakdown = regions.map(r => ({ name: r.name, color: r.color, count: counts[r.id] || 0 }));
+
+  // Données horaires (24 dernières heures)
+  const loadsPerHour   = [];
+  const unloadsPerHour = [];
+  let peakLoads = 0, peakHour = -1;
+  for (let i = 23; i >= 0; i--) {
+    const hStart = now - (i + 1) * 3600 * 1000;
+    const hEnd   = now - i       * 3600 * 1000;
+    const l = history.filter(h => h.event === 'load'   && h.timestamp >= hStart && h.timestamp < hEnd).length;
+    const u = history.filter(h => h.event === 'unload' && h.timestamp >= hStart && h.timestamp < hEnd).length;
+    loadsPerHour.push(l);
+    unloadsPerHour.push(u);
+    if (l > peakLoads) { peakLoads = l; peakHour = new Date(hStart).getHours(); }
+  }
+
+  const snapshot = {
+    _eid: genEid(),
+    event: 'stats_snapshot',
+    timestamp: now,
+    device: settings.deviceName || 'unknown',
+    totalBags: allBags.length,
+    regionBreakdown,
+    loads24h:   history.filter(h => h.event === 'load'   && h.timestamp >= h24ago).length,
+    unloads24h: history.filter(h => h.event === 'unload' && h.timestamp >= h24ago).length,
+    loads3d:    history.filter(h => h.event === 'load'   && h.timestamp >= d3ago).length,
+    unloads3d:  history.filter(h => h.event === 'unload' && h.timestamp >= d3ago).length,
+    peakHour: peakHour >= 0 ? peakHour + 'h' : '—',
+    peakLoads,
+    loadsPerHour,
+    unloadsPerHour
+  };
+
+  toast('Envoi des stats...');
+  try {
+    const resp = await fetch(settings.webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ events: [snapshot] })
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const text = await resp.text();
+    if (!text.includes('ok')) throw new Error('Réponse : ' + text.slice(0, 60));
+    toast('✓ Stats envoyées au tableur');
+  } catch (e) {
+    toast('Erreur : ' + e.message, true);
+  }
+}
+
+// ========== CAMION ==========
+let camionCurrentTab = 'inventory';
+
+function switchCamionTab(tab) {
+  camionCurrentTab = tab;
+  document.querySelectorAll('.camion-subtab').forEach(b => b.classList.toggle('active', b.dataset.ctab === tab));
+  document.getElementById('camion-tab-inventory').style.display = tab === 'inventory' ? '' : 'none';
+  document.getElementById('camion-tab-planning').style.display  = tab === 'planning'  ? '' : 'none';
+}
+
+async function renderCamion() {
+  const allBags = await dbAll('bags');
+  allBags.sort((a, b) => a.createdAt - b.createdAt); // fond → portière
+  const N = allBags.length;
+
+  // ── Hero ──
+  document.getElementById('camion-title').textContent =
+    N === 0 ? 'Camion vide' : `Chargement · ${N} sac${N > 1 ? 's' : ''}`;
+
+  // Détecter si murs explicites disponibles
+  const hasExplicit = allBags.some(b => b.wallNumber !== undefined && b.wallNumber !== null);
+  const numWalls = hasExplicit
+    ? Math.max(...allBags.map(b => b.wallNumber || 1))
+    : Math.min(N || 1, TRUCK_MAX_WALLS);
+
+  document.getElementById('camion-sub').textContent = N === 0 ? 'Aucun sac chargé'
+    : `${numWalls} mur${numWalls > 1 ? 's' : ''} · ${hasExplicit ? 'murs réels ✅' : 'murs estimés ⚠️'}`;
+
+  // Affecter numéro de mur de chargement à chaque sac (1=fond, numWalls=portière)
+  allBags.forEach((b, i) => {
+    if (hasExplicit) {
+      b._loadWall = b.wallNumber || 1;
+    } else {
+      // i=0 → fond (mur 1), i=N-1 → portière (mur numWalls)
+      b._loadWall = Math.min(numWalls, Math.floor(i * numWalls / Math.max(N - 1, 1)) + 1);
+    }
+    b._globalPos = i + 1;
+  });
+
+  // Chips régions
+  const counts = {};
+  for (const b of allBags) counts[b.regionId] = (counts[b.regionId] || 0) + 1;
+  const chipsEl = document.getElementById('camion-chips');
+  chipsEl.innerHTML = '';
+  for (const r of regions) {
+    if (!counts[r.id]) continue;
+    const chip = document.createElement('div');
+    chip.className = 'camion-chip';
+    chip.style.background = r.color;
+    chip.textContent = `${r.name} · ${counts[r.id]}`;
+    chipsEl.appendChild(chip);
+  }
+
+  // ── Schéma des murs (fond → portière) ──
+  const schemaEl = document.getElementById('truck-schema');
+  schemaEl.innerHTML = '';
+  // grouper par _loadWall
+  const wallBags = {};
+  for (let w = 1; w <= numWalls; w++) wallBags[w] = [];
+  for (const b of allBags) {
+    if (!wallBags[b._loadWall]) wallBags[b._loadWall] = [];
+    wallBags[b._loadWall].push(b);
+  }
+  const maxInWall = Math.max(1, ...Object.values(wallBags).map(a => a.length));
+
+  // Afficher portière (numWalls = dernier chargé) → fond (1 = premier chargé), gauche → droite
+  for (let w = numWalls; w >= 1; w--) {
+    const wBags = wallBags[w] || [];
+    const col = document.createElement('div');
+    col.className = 'truck-schema-col';
+    // segments colorés empilés
+    const rCounts = {};
+    for (const b of wBags) rCounts[b.regionId] = (rCounts[b.regionId] || 0) + 1;
+    const barH = Math.max(6, Math.round((wBags.length / maxInWall) * 46));
+    let segHtml = '';
+    for (const r of regions) {
+      if (!rCounts[r.id]) continue;
+      const pct = Math.round(rCounts[r.id] / wBags.length * 100);
+      segHtml += `<div style="height:${pct}%;background:${r.color};min-height:3px;" title="${r.name}:${rCounts[r.id]}"></div>`;
+    }
+    col.innerHTML = `
+      <div style="width:100%;height:${barH}px;background:#0f172a;border-radius:3px 3px 0 0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;" title="Mur ${w} · ${wBags.length} sacs">
+        ${wBags.length > 0 ? segHtml : '<div style="height:4px;background:#1e293b;"></div>'}
+      </div>
+      <div class="truck-schema-lbl">${w}</div>`;
+    schemaEl.appendChild(col);
+  }
+
+  // ── Inventaire : filtre région ──
+  const filterEl = document.getElementById('camion-filter');
+  filterEl.innerHTML = '';
+  const allFBtn = document.createElement('button');
+  allFBtn.textContent = 'Tous';
+  allFBtn.style.background = '#475569';
+  if (camionFilterRegion === null) allFBtn.classList.add('active');
+  allFBtn.onclick = () => { camionFilterRegion = null; renderCamion(); };
+  filterEl.appendChild(allFBtn);
+  for (const r of regions) {
+    if (!counts[r.id]) continue;
+    const btn = document.createElement('button');
+    btn.textContent = r.name;
+    btn.style.background = r.color;
+    if (camionFilterRegion === r.id) btn.classList.add('active');
+    btn.onclick = () => { camionFilterRegion = r.id; renderCamion(); };
+    filterEl.appendChild(btn);
+  }
+
+  // ── Inventaire : groupes par mur ──
+  const wallsEl = document.getElementById('camion-walls');
+  const emptyEl = document.getElementById('camion-empty');
+  wallsEl.innerHTML = '';
+
+  const filtered = camionFilterRegion === null ? allBags : allBags.filter(b => b.regionId === camionFilterRegion);
+  emptyEl.style.display = filtered.length === 0 ? 'block' : 'none';
+
+  // Grouper les sacs filtrés par mur, dans l'ordre fond → portière
+  const wallGroups = {};
+  for (const b of filtered) {
+    if (!wallGroups[b._loadWall]) wallGroups[b._loadWall] = [];
+    wallGroups[b._loadWall].push(b);
+  }
+  const wallKeys = Object.keys(wallGroups).map(Number).sort((a, b) => a - b); // fond d'abord
+
+  for (const w of wallKeys) {
+    const wBags = wallGroups[w];
+    const isPortiere = w === numWalls;
+    const isFond = w === 1;
+    const wallLabel = isPortiere ? `Mur ${w} — Portière` : isFond ? `Mur ${w} — Fond` : `Mur ${w}`;
+
+    // Badge dominant de ce mur
+    const rCounts = {};
+    for (const b of wBags) rCounts[b.regionId] = (rCounts[b.regionId] || 0) + 1;
+    const dominantRid = Object.entries(rCounts).sort((a, b) => b[1] - a[1])[0][0];
+    const dominantR = regions.find(r => r.id == dominantRid);
+
+    const group = document.createElement('div');
+    group.className = 'wall-group';
+
+    const header = document.createElement('div');
+    header.className = 'wall-group-header';
+    header.innerHTML = `
+      <div class="wall-group-label">${wallLabel}</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+        ${regions.filter(r => rCounts[r.id]).map(r =>
+          `<span class="wall-group-badge" style="background:${r.color}20;color:${r.color};">${r.name} ${rCounts[r.id]}</span>`
+        ).join('')}
+      </div>
+      <div class="wall-group-count">${wBags.length} sac${wBags.length > 1 ? 's' : ''}</div>`;
+    group.appendChild(header);
+
+    // Grille photos 3 colonnes
+    const grid = document.createElement('div');
+    grid.className = 'camion-grid';
+    for (const b of wBags) {
+      const region = regions.find(r => r.id === b.regionId);
+      const cell = document.createElement('div');
+      cell.className = 'camion-grid-item';
+      cell.innerHTML = `
+        <img src="${b.photo}" alt="">
+        <div class="gi-num">#${b._globalPos}</div>
+        <div class="gi-dot" style="background:${region ? region.color : '#64748b'}"></div>`;
+      cell.onclick = () => openBagDetail(b.id, 'camion');
+      grid.appendChild(cell);
+    }
+    group.appendChild(grid);
+    wallsEl.appendChild(group);
+  }
+
+  // Restaurer le sous-onglet actif
+  switchCamionTab(camionCurrentTab);
+}
+
+// ========== RÉGLAGES ==========
+async function renderSettings() {
+  const list = document.getElementById('regions-list');
+  list.innerHTML = '';
+  for (const r of regions) {
+    const div = document.createElement('div');
+    div.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px;background:#0f172a;border-radius:8px;margin-bottom:6px;cursor:pointer;';
+    div.innerHTML = `<div style="width:24px;height:24px;border-radius:50%;background:${r.color};"></div><span style="flex:1;">${r.name}</span><span style="color:#64748b;">✏️</span>`;
+    div.onclick = () => openRegionModal(r.id);
+    list.appendChild(div);
+  }
+  const dt = settings.detection || {};
+  const cb1 = document.getElementById('det-toofast'); if (cb1) cb1.checked = !!dt.tooFast;
+  const cb2 = document.getElementById('det-duplicate'); if (cb2) cb2.checked = !!dt.duplicate;
+  const sel = document.getElementById('det-nobag'); if (sel) sel.value = dt.noBag || 'moyenne';
+  document.getElementById('webhook-url').value = settings.webhookUrl || '';
+  document.getElementById('device-name').value = settings.deviceName || '';
+  document.getElementById('sync-state').textContent = settings.webhookUrl ? (navigator.onLine ? 'Activée · en ligne' : 'Activée · hors ligne') : 'Désactivée';
+  const queueN = await dbCount('syncQueue');
+  document.getElementById('sync-queue-count').textContent = queueN;
+  document.getElementById('sync-last').textContent = settings.lastSyncAt ? new Date(settings.lastSyncAt).toLocaleString('fr-FR') : '—';
+}
+
+async function updateSyncDot() {
+  const dot = document.getElementById('sync-dot');
+  dot.className = 'sync-dot';
+  if (!settings.webhookUrl) return;
+  const queueN = await dbCount('syncQueue');
+  if (queueN > 0) dot.classList.add('pending');
+  else if (navigator.onLine) dot.classList.add('online');
+  else dot.classList.add('error');
+}
+
+// ========== CAPTURE EN CONTINU ==========
+async function startCapture(regionId) {
+  capturePurpose = 'load';
+  captureActiveRegionId = regionId;
+  captureLabelMode = false;
+  captureSessionCount = 0;
+  // captureWallNumber : NE PAS réinitialiser — persiste jusqu'à "Nouvelle session"
+  lastBagIdForLabel = null;
+  lastCaptureTime = 0;   // module anti-erreur : repartir à zéro pour la nouvelle session
+  lastPhash = null;
+  document.getElementById('capture-region-strip').style.display = 'flex';
+  document.getElementById('label-toggle').style.display = '';
+  document.getElementById('btn-new-wall').style.display = '';
+  document.querySelector('.capture-right-spacer').style.display = '';
+  document.getElementById('wall-num-display').textContent = captureWallNumber;
+  document.getElementById('session-counter').style.visibility = 'visible';
+  updateCaptureUI();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } },
+      audio: false
+    });
+    document.getElementById('video').srcObject = stream;
+    document.getElementById('capture-view').classList.add('show');
+  } catch (e) {
+    toast('Caméra indisponible : ' + e.message, true);
+  }
+}
+
+async function startSearchCapture() {
+  capturePurpose = 'search';
+  document.getElementById('capture-region-strip').style.display = 'none';
+  document.getElementById('label-toggle').style.display = 'none';
+  document.getElementById('btn-new-wall').style.display = 'none';
+  document.querySelector('.capture-right-spacer').style.display = 'none';
+  document.getElementById('session-counter').textContent = '🔍 Photographier le sac à rechercher';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } },
+      audio: false
+    });
+    document.getElementById('video').srcObject = stream;
+    document.getElementById('capture-view').classList.add('show');
+  } catch (e) {
+    toast('Caméra indisponible : ' + e.message, true);
+  }
+}
+
+function updateCaptureUI() {
+  const strip = document.getElementById('capture-region-strip');
+  strip.innerHTML = '';
+  for (const r of regions) {
+    const p = document.createElement('div');
+    p.className = 'region-pill';
+    if (r.id === captureActiveRegionId) p.classList.add('active');
+    p.style.background = r.color;
+    p.textContent = r.name;
+    p.onclick = () => { captureActiveRegionId = r.id; captureLabelMode = false; updateCaptureUI(); };
+    strip.appendChild(p);
+  }
+  document.getElementById('session-counter').textContent = `${captureSessionCount} sac${captureSessionCount > 1 ? 's' : ''} · session`;
+  const lt = document.getElementById('label-toggle');
+  lt.classList.toggle('active', captureLabelMode);
+  lt.style.display = lastBagIdForLabel ? 'block' : 'none';
+  document.getElementById('btn-capture').classList.toggle('label-mode', captureLabelMode);
+}
+
+function nextWall() {
+  captureWallNumber++;
+  settings.currentWall = captureWallNumber;
+  persistSettings();
+  document.getElementById('wall-num-display').textContent = captureWallNumber;
+  const wdisp = document.getElementById('session-wall-display');
+  if (wdisp) wdisp.textContent = captureWallNumber;
+  toast(`🧱 Mur ${captureWallNumber} commencé`);
+  if (navigator.vibrate) navigator.vibrate([40, 20, 40]);
+}
+
+async function newLoadSession() {
+  if (!confirm(`Démarrer une nouvelle session de chargement ?\nLe compteur de murs sera remis à 1.\n(Les sacs déjà enregistrés ne sont pas effacés.)`)) return;
+  captureWallNumber = 1;
+  settings.currentWall = 1;
+  await persistSettings();
+  document.getElementById('session-wall-display').textContent = 1;
+  const wnum = document.getElementById('wall-num-display');
+  if (wnum) wnum.textContent = 1;
+  toast('🔄 Nouvelle session — Mur 1');
+}
+
+function toggleLabelMode() {
+  if (!lastBagIdForLabel) { toast('Prends d\'abord un sac', true); return; }
+  captureLabelMode = !captureLabelMode;
+  updateCaptureUI();
+}
+
+function cancelCapture() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  document.getElementById('capture-view').classList.remove('show');
+  stream = null;
+  if (capturePurpose === 'load' && captureSessionCount > 0) toast(`Session : ${captureSessionCount} sac(s) ajouté(s)`);
+  document.getElementById('capture-region-strip').style.display = 'flex';
+  document.getElementById('label-toggle').style.display = '';
+  document.getElementById('btn-new-wall').style.display = '';
+  document.querySelector('.capture-right-spacer').style.display = '';
+  capturePurpose = 'load';
+  render();
+}
+
+function flashScreen() {
+  const f = document.getElementById('flash');
+  f.classList.remove('flash');
+  void f.offsetWidth;
+  f.classList.add('flash');
+}
+
+async function takePhoto() {
+  if (!stream) return;
+  const video = document.getElementById('video');
+  if (!video.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  const maxW = 1000;
+  const scale = Math.min(1, maxW / video.videoWidth);
+  canvas.width = video.videoWidth * scale;
+  canvas.height = video.videoHeight * scale;
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+  flashScreen();
+  if (navigator.vibrate) navigator.vibrate(40);
+
+  if (capturePurpose === 'search') {
+    cancelCapture();
+    toast('Analyse en cours...');
+    const qf = await computeFeatures(dataUrl);
+    lastSearchQueryPhoto = dataUrl;
+    await runSearch(qf);
+    return;
+  }
+
+  if (captureLabelMode && lastBagIdForLabel) {
+    const bag = await dbGet('bags', lastBagIdForLabel);
+    if (bag) {
+      bag.labelPhoto = dataUrl;
+      await dbPut('bags', bag);
+      await queueEvent('label_added', bag);
+    }
+    captureLabelMode = false;
+    updateCaptureUI();
+  } else {
+    const features = await computeFeatures(dataUrl);
+    const now = Date.now();
+
+    // ===== MODULE ANTI-ERREUR (en arrière-plan, non bloquant) =====
+    const det = settings.detection || {};
+    const reasons = [];
+    if (det.tooFast && lastCaptureTime && (now - lastCaptureTime) < DET_MIN_INTERVAL_MS) reasons.push('too_fast');
+    if (det.duplicate && lastPhash && features && features.hash && hamming(features.hash, lastPhash) <= DET_DUP_THRESHOLD) reasons.push('duplicate');
+    if (det.noBag && det.noBag !== 'off') {
+      const thr = DET_NOBAG_THRESHOLDS[det.noBag] || 15;
+      if (contentStd(features && features.color) < thr) reasons.push('no_bag');
+    }
+    // On mémorise toujours l'empreinte/horodatage pour comparer la photo suivante
+    lastCaptureTime = now;
+    if (features && features.hash) lastPhash = features.hash;
+
+    const bag = {
+      regionId: captureActiveRegionId,
+      photo: dataUrl,
+      labelPhoto: null,
+      createdAt: now,
+      device: settings.deviceName || 'unknown',
+      features: features,
+      wallNumber: captureWallNumber  // mur explicite (1=fond, N=portière)
+    };
+
+    if (reasons.length > 0) {
+      // Photo suspecte : on la met en quarantaine SANS bloquer le flux.
+      // Toutes les données sont conservées pour réintégration éventuelle.
+      bag.quarantineReason = reasons.join('+');
+      bag.flaggedAt = now;
+      await dbAdd('quarantine', bag);
+      toastWarn('⚠️ En quarantaine : ' + detReasonsText(bag.quarantineReason) + ' — à valider');
+      updateQuarantineBadge();
+      // Pas de comptage, pas de sync, pas de labellisation : on continue.
+    } else {
+      const id = await dbAdd('bags', bag);
+      bag.id = id;
+      lastBagIdForLabel = id;
+      captureSessionCount++;
+      await queueEvent('load', bag);
+      await addHistory('load', bag);
+      updateCaptureUI();
+    }
+  }
+  flushQueue(false);
+}
+
+// ========== RECHERCHE VISUELLE ==========
+function loadImage(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+}
+
+async function computeFeatures(dataUrl) {
+  const img = await loadImage(dataUrl);
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  c.width = 9; c.height = 8;
+  ctx.drawImage(img, 0, 0, 9, 8);
+  const d = ctx.getImageData(0, 0, 9, 8).data;
+  let hash = '';
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const i1 = (y * 9 + x) * 4, i2 = (y * 9 + x + 1) * 4;
+      const g1 = d[i1] * 0.299 + d[i1 + 1] * 0.587 + d[i1 + 2] * 0.114;
+      const g2 = d[i2] * 0.299 + d[i2 + 1] * 0.587 + d[i2 + 2] * 0.114;
+      hash += g1 > g2 ? '1' : '0';
+    }
+  }
+  c.width = 4; c.height = 4;
+  ctx.drawImage(img, 0, 0, 4, 4);
+  const cd = ctx.getImageData(0, 0, 4, 4).data;
+  const color = [];
+  for (let i = 0; i < 16; i++) { color.push(cd[i * 4], cd[i * 4 + 1], cd[i * 4 + 2]); }
+  return { hash, color };
+}
+
+function hamming(a, b) { let n = 0; const len = Math.min(a.length, b.length); for (let i = 0; i < len; i++) if (a[i] !== b[i]) n++; return n; }
+function colorDist(a, b) { let s = 0; const len = Math.min(a.length, b.length); for (let i = 0; i < len; i++) { const x = a[i] - b[i]; s += x * x; } return Math.sqrt(s); }
+
+function similarity(qf, bf) {
+  if (!qf || !bf || !qf.hash || !bf.hash) return 0;
+  const hN = hamming(qf.hash, bf.hash) / 64;
+  const cN = Math.min(1, colorDist(qf.color, bf.color) / 700);
+  const dist = hN * 0.6 + cN * 0.4;
+  return Math.max(0, Math.round((1 - dist) * 100));
+}
+
+async function ensureFeatures(bag) {
+  if (bag.features && bag.features.hash) return bag.features;
+  try {
+    const f = await computeFeatures(bag.photo);
+    bag.features = f;
+    await dbPut('bags', bag);
+    return f;
+  } catch (e) { return null; }
+}
+
+async function runSearch(queryFeatures) {
+  const bags = await dbAll('bags');
+  const scored = [];
+  for (const b of bags) {
+    const f = await ensureFeatures(b);
+    if (f) scored.push({ bag: b, score: similarity(queryFeatures, f) });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  searchResults = scored.slice(0, 30);
+  switchView('search');
+  renderSearchResults();
+}
+
+function renderSearchResults() {
+  const wrap = document.getElementById('search-results');
+  const empty = document.getElementById('search-empty');
+  const q = document.getElementById('search-query');
+  if (lastSearchQueryPhoto) {
+    document.getElementById('search-query-img').src = lastSearchQueryPhoto;
+    q.style.display = 'block';
+  } else {
+    q.style.display = 'none';
+  }
+  wrap.innerHTML = '';
+  if (!searchResults.length) {
+    empty.style.display = 'block';
+    empty.querySelector('h3').textContent = lastSearchQueryPhoto ? 'Aucun sac enregistré' : 'Recherche visuelle';
+    return;
+  }
+  empty.style.display = 'none';
+  for (const r of searchResults) {
+    const region = regions.find(x => x.id === r.bag.regionId);
+    const card = document.createElement('div');
+    card.className = 'bag-card';
+    card.innerHTML = `<img src="${r.bag.photo}" alt=""><div class="region-dot" style="background:${region ? region.color : '#64748b'}"></div><div class="sim ${r.score >= 75 ? 'high' : ''}">${r.score}%</div>`;
+    // Dans la recherche : clic → modal avec options Déchargé / Fermer
+    card.onclick = () => openBagDetail(r.bag.id, 'search');
+    wrap.appendChild(card);
+  }
+}
+
+// ========== DÉCHARGEMENT ==========
+function toggleBagSelection(id) {
+  if (selectedBags.has(id)) selectedBags.delete(id);
+  else selectedBags.add(id);
+  renderUnload();
+}
+
+async function validateUnload() {
+  if (selectedBags.size === 0) return;
+  if (!confirm(`Décharger ${selectedBags.size} sac(s) ?`)) return;
+  for (const id of selectedBags) {
+    const bag = await dbGet('bags', id);
+    if (bag) {
+      await queueEvent('unload', bag);
+      await addHistory('unload', bag);
+      await dbDelete('bags', id);
+    }
+  }
+  toast(selectedBags.size + ' sac(s) déchargé(s)');
+  selectedBags.clear();
+  render();
+  flushQueue(false);
+}
+
+// Décharger un seul sac (depuis recherche ou camion)
+async function unloadSingleBag(id) {
+  const bag = await dbGet('bags', id);
+  if (!bag) { toast('Sac introuvable', true); return; }
+  await queueEvent('unload', bag);
+  await addHistory('unload', bag);
+  await dbDelete('bags', id);
+  closeBagDetail();
+  toast('✓ Sac déchargé');
+  render();
+  flushQueue(false);
+  // Rafraîchir les résultats de recherche
+  searchResults = searchResults.filter(r => r.bag.id !== id);
+  if (currentView === 'search') renderSearchResults();
+}
+
+// ========== DÉTAIL SAC (contextuel) ==========
+async function openBagDetail(id, context = 'unload') {
+  const b = await dbGet('bags', id);
+  if (!b) return;
+  detailBagId = id;
+  detailContext = context;
+  const r = regions.find(x => x.id === b.regionId);
+
+  document.getElementById('detail-modal-title').textContent = r ? r.name : 'Sac';
+  document.getElementById('detail-photo').src = b.photo;
+  document.getElementById('detail-info').textContent =
+    `${r ? r.name : '?'} — ${new Date(b.createdAt).toLocaleString('fr-FR')}${b.device && b.device !== 'unknown' ? ' · ' + b.device : ''}`;
+
+  const lp = document.getElementById('detail-label-photo');
+  if (b.labelPhoto) { lp.src = b.labelPhoto; lp.style.display = 'block'; } else { lp.style.display = 'none'; }
+
+  // Actions selon le contexte
+  const actions = document.getElementById('detail-modal-actions');
+  actions.innerHTML = '';
+
+  if (context === 'search' || context === 'camion') {
+    // Recherche / Camion : Fermer | Déchargé
+    const btnClose = document.createElement('button');
+    btnClose.className = 'btn-secondary';
+    btnClose.textContent = 'Fermer';
+    btnClose.onclick = closeBagDetail;
+
+    const btnUnload = document.createElement('button');
+    btnUnload.className = 'btn-success';
+    btnUnload.textContent = '📤 Déchargé';
+    btnUnload.onclick = () => unloadSingleBag(detailBagId);
+
+    actions.appendChild(btnClose);
+    actions.appendChild(btnUnload);
+  } else {
+    // Mode déchargement (long-press) : Fermer | Supprimer
+    const btnClose = document.createElement('button');
+    btnClose.className = 'btn-secondary';
+    btnClose.textContent = 'Fermer';
+    btnClose.onclick = closeBagDetail;
+
+    const btnDel = document.createElement('button');
+    btnDel.className = 'btn-danger';
+    btnDel.textContent = 'Supprimer';
+    btnDel.onclick = deleteBagFromDetail;
+
+    actions.appendChild(btnClose);
+    actions.appendChild(btnDel);
+  }
+
+  document.getElementById('bag-detail-modal').classList.add('show');
+}
+
+function closeBagDetail() { document.getElementById('bag-detail-modal').classList.remove('show'); detailBagId = null; }
+
+async function deleteBagFromDetail() {
+  if (detailBagId && confirm('Supprimer ce sac ?')) {
+    const bag = await dbGet('bags', detailBagId);
+    if (bag) await queueEvent('delete', bag);
+    await dbDelete('bags', detailBagId);
+    closeBagDetail();
+    toast('Sac supprimé');
+    render();
+    flushQueue(false);
+  }
+}
+
+// ========== HISTORIQUE ==========
+async function addHistory(event, bag) {
+  const region = regions.find(r => r.id === bag.regionId);
+  await dbAdd('history', {
+    timestamp: Date.now(),
+    event,
+    bagId: bag.id,
+    regionId: bag.regionId,
+    regionName: region ? region.name : '?',
+    device: bag.device || settings.deviceName || 'unknown'
+  });
+}
+
+// ========== RÉGIONS ==========
+function openRegionModal(id = null) {
+  editingRegionId = id;
+  const grid = document.getElementById('color-grid');
+  grid.innerHTML = '';
+  PALETTE.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'color-swatch';
+    s.style.background = c;
+    s.dataset.color = c;
+    s.onclick = () => { pickedColor = c; document.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('selected')); s.classList.add('selected'); };
+    grid.appendChild(s);
+  });
+  if (id) {
+    const r = regions.find(x => x.id === id);
+    document.getElementById('region-modal-title').textContent = 'Modifier ' + r.name;
+    document.getElementById('region-name').value = r.name;
+    pickedColor = r.color;
+    document.getElementById('region-delete-btn').style.display = 'block';
+  } else {
+    document.getElementById('region-modal-title').textContent = 'Nouvelle région';
+    document.getElementById('region-name').value = '';
+    pickedColor = PALETTE[regions.length % PALETTE.length];
+    document.getElementById('region-delete-btn').style.display = 'none';
+  }
+  document.querySelectorAll('.color-swatch').forEach(s => { if (s.dataset.color === pickedColor) s.classList.add('selected'); });
+  document.getElementById('region-color-custom').value = /^#[0-9a-fA-F]{6}$/.test(pickedColor) ? pickedColor : '#3b82f6';
+  document.getElementById('region-modal').classList.add('show');
+}
+
+function pickColorCustom(v) {
+  pickedColor = v;
+  document.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('selected'));
+}
+function closeRegionModal() { document.getElementById('region-modal').classList.remove('show'); editingRegionId = null; }
+async function saveRegion() {
+  const name = document.getElementById('region-name').value.trim();
+  if (!name) { toast('Nom requis', true); return; }
+  if (editingRegionId) {
+    const r = regions.find(x => x.id === editingRegionId);
+    r.name = name; r.color = pickedColor;
+    await dbPut('regions', r);
+  } else {
+    const id = await dbAdd('regions', { name, color: pickedColor });
+    regions.push({ id, name, color: pickedColor });
+  }
+  regions = await dbAll('regions');
+  closeRegionModal();
+  render();
+}
+async function deleteRegion() {
+  if (!editingRegionId) return;
+  const bags = await dbByIndex('bags', 'region', editingRegionId);
+  if (bags.length > 0) {
+    if (!confirm(`Cette région contient ${bags.length} sac(s). Supprimer la région ET les sacs ?`)) return;
+    for (const b of bags) await dbDelete('bags', b.id);
+  } else {
+    if (!confirm('Supprimer cette région ?')) return;
+  }
+  await dbDelete('regions', editingRegionId);
+  regions = await dbAll('regions');
+  closeRegionModal();
+  render();
+}
+
+// ========== SYNC GOOGLE SHEETS ==========
+async function loadSettings() {
+  const s = await dbGet('settings', 'sync');
+  if (s) {
+    settings = { ...settings, ...s.value };
+    settings.detection = { tooFast: true, duplicate: true, noBag: 'moyenne', ...(s.value.detection || {}) };
+  }
+}
+async function persistSettings() {
+  await dbPut('settings', { key: 'sync', value: settings });
+}
+async function saveSyncSettings() {
+  settings.webhookUrl = document.getElementById('webhook-url').value.trim();
+  settings.deviceName = document.getElementById('device-name').value.trim() || 'Tel-1';
+  await persistSettings();
+  toast('Réglages sauvegardés');
+  render();
+  if (settings.webhookUrl) flushQueue(true);
+}
+async function resetSheets() {
+  if (!settings.webhookUrl) { toast('Configure d\'abord l\'URL du webhook', true); return; }
+  if (!navigator.onLine) { toast('Hors ligne', true); return; }
+  const ok = confirm(
+    '⚠️ Réinitialisation Google Sheets\n\n' +
+    'Ceci va effacer TOUTES les données sur Google Sheets :\n' +
+    '• Feuille Sacs (tous les événements)\n' +
+    '• Feuille Stats (tous les snapshots)\n' +
+    '• Feuille Stats_Horaire\n' +
+    '• Dashboard\n\n' +
+    'Les données locales de cet appareil ne sont PAS effacées.\n\n' +
+    'Cette action est IRRÉVERSIBLE. Continuer ?'
+  );
+  if (!ok) return;
+  toast('Réinitialisation en cours...');
+  try {
+    const resp = await fetch(settings.webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'reset', device: settings.deviceName, timestamp: Date.now() })
+    });
+    const json = await resp.json();
+    if (json.ok) toast('✓ Google Sheets réinitialisé');
+    else toast('Erreur : ' + (json.error || json.message || 'inconnue'), true);
+  } catch (e) {
+    toast('Erreur réseau : ' + e.message, true);
+  }
+}
+async function testWebhook() {
+  if (!settings.webhookUrl) { toast('URL manquante', true); return; }
+  toast('Test en cours...');
+  try {
+    const resp = await fetch(settings.webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ test: true, device: settings.deviceName, timestamp: Date.now() })
+    });
+    const text = await resp.text();
+    if (resp.ok && text.includes('ok')) toast('✓ Webhook fonctionne');
+    else toast('Réponse inattendue : ' + text.slice(0, 60), true);
+  } catch (e) {
+    toast('Erreur : ' + e.message, true);
+  }
+}
+// Identifiant unique stable d'événement (pour la déduplication côté tableur)
+function genEid() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+async function queueEvent(eventType, bag) {
+  const region = regions.find(r => r.id === bag.regionId);
+  const event = {
+    _eid: genEid(),
+    timestamp: bag.createdAt || Date.now(),
+    eventTime: Date.now(),
+    event: eventType,
+    bagId: bag.id,
+    regionId: bag.regionId,
+    regionName: region ? region.name : '?',
+    regionColor: region ? region.color : '',
+    wallNumber: bag.wallNumber != null ? bag.wallNumber : '',
+    status: bag.status || 'valid',
+    hasLabel: !!bag.labelPhoto,
+    device: bag.device || settings.deviceName || 'unknown'
+  };
+  await dbAdd('syncQueue', event);
+  updateSyncDot();
+}
+async function flushQueue(manual) {
+  if (syncing) return;
+  if (!settings.webhookUrl) { if (manual) toast('Configure d\'abord l\'URL du webhook', true); return; }
+  if (!navigator.onLine) { if (manual) toast('Hors ligne', true); return; }
+  const queue = await dbAll('syncQueue');
+  if (queue.length === 0) { if (manual) toast('Rien à synchroniser'); return; }
+  syncing = true;
+  updateSyncDot();
+  try {
+    const resp = await fetch(settings.webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ events: queue.map(e => ({ ...e, _qid: undefined })) })
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const text = await resp.text();
+    if (!text.includes('ok')) throw new Error('Réponse invalide : ' + text.slice(0,80));
+    for (const e of queue) await dbDelete('syncQueue', e.id);
+    settings.lastSyncAt = Date.now();
+    await persistSettings();
+    if (manual) toast(`✓ ${queue.length} événement(s) synchronisés`);
+  } catch (e) {
+    if (manual) toast('Échec sync : ' + e.message, true);
+  } finally {
+    syncing = false;
+    updateSyncDot();
+    if (currentView === 'settings') renderSettings();
+  }
+}
+
+// ========== EXPORT / WIPE ==========
+async function exportData() {
+  const bags = await dbAll('bags');
+  const history = await dbAll('history');
+  const data = { regions, bags, history, settings: { deviceName: settings.deviceName }, exportedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'sactrack-export-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+async function confirmWipeStats() {
+  if (confirm('Effacer toutes les statistiques locales ? (chargements et déchargements enregistrés)\nLes sacs en stock et les régions ne sont pas affectés.')) {
+    await dbClear('history');
+    toast('Statistiques effacées');
+    render();
+  }
+}
+
+async function confirmWipe() {
+  if (confirm('Effacer TOUS les sacs ? Les régions, l\'historique et la queue de sync sont conservés.')) {
+    await dbClear('bags');
+    toast('Données effacées');
+    render();
+  }
+}
+
+// ========== PLANNING DE DÉCHARGEMENT ==========
+// Modèle réel : Iveco Daily 20m³ ≈ 4.2m L × 2.1m l × 2.2m H
+// L'opérateur charge en MUR DE SACS successifs (pleine largeur × pleine hauteur).
+// → un mur = toute la section transversale du camion, ~8-12 sacs (3 large × 3-4 haut)
+// → ~7 murs en profondeur sur 4.2m
+// Règle physique clé : pour accéder au mur N, il faut entièrement vider les murs 1..N-1.
+// Tolérance PAR MUR : si ≤ TOLERANCE sacs étrangers dans un mur intermédiaire,
+// l'opérateur les pose côté et continue — coût négligeable.
+const TRUCK_MAX_WALLS  = 7;   // murs de profondeur (4.2m / ~60cm par mur)
+const WALL_TOLERANCE   = 2;   // sacs étrangers par mur = pose-côté rapide, pas un vrai obstacle
+// Effet pyramidal : un mur de sacs n'est pas un plan vertical parfait.
+// L'opérateur range en pyramide (plus haut au centre, plus bas sur les côtés).
+// ~25% des sacs d'un mur sont déjà accessibles latéralement depuis la position d'en face.
+const PYRAMID_FACTOR   = 0.25;
+
+async function launchUnloadingPlan() {
+  const allBags = await dbAll('bags');
+  const resultsEl = document.getElementById('plan-results');
+
+  if (allBags.length === 0) {
+    toast('Aucun sac dans le camion', true);
+    return;
+  }
+
+  // Tri chronologique : premier chargé = mur du fond
+  const inTruck = [...allBags].sort((a, b) => a.createdAt - b.createdAt);
+  const N = inTruck.length;
+
+  // ── Affecter un MUR à chaque sac ──
+  // Mur 1 (planning) = portière = premier à décharger
+  // Mur numWalls (planning) = fond = dernier à décharger
+  //
+  // Priorité 1 : wallNumber explicite sauvegardé lors du chargement
+  //   wallNumber 1 = premier mur chargé = fond du camion → _wall = numWalls
+  //   wallNumber N = dernier mur chargé = portière        → _wall = 1
+  // Priorité 2 : estimation temporelle (anciens sacs sans wallNumber)
+
+  const hasExplicitWalls = inTruck.some(b => b.wallNumber !== undefined && b.wallNumber !== null);
+  let numWalls, bagsPerWall, wallSource;
+
+  if (hasExplicitWalls) {
+    // Utiliser les murs explicites
+    const maxWN = Math.max(...inTruck.map(b => b.wallNumber || 1));
+    numWalls = maxWN;
+    wallSource = 'explicit';
+    inTruck.forEach(b => {
+      const wn = b.wallNumber || 1;
+      // Inverser : wallNumber 1 (fond chargé en 1er) → _wall numWalls (fond = dernier déchargé)
+      b._wall = numWalls - wn + 1;
+      b._wall = Math.max(1, Math.min(numWalls, b._wall));
+      b._wallLabel = b._wall === 1 ? 'Mur portière' : b._wall === numWalls ? 'Mur fond' : `Mur ${b._wall}/${numWalls}`;
+    });
+    bagsPerWall = Math.ceil(N / numWalls);
+  } else {
+    // Estimation temporelle
+    numWalls = Math.min(N, TRUCK_MAX_WALLS);
+    wallSource = 'estimated';
+    bagsPerWall = Math.ceil(N / numWalls);
+    inTruck.forEach((b, i) => {
+      b._wall = numWalls - Math.floor(i * numWalls / N);
+      b._wall = Math.max(1, Math.min(numWalls, b._wall));
+      b._wallLabel = b._wall === 1 ? 'Mur portière' : b._wall === numWalls ? 'Mur fond' : `Mur ${b._wall}/${numWalls}`;
+    });
+  }
+
+  // ── Précalculer la composition de chaque mur ──
+  // wallMap[w] = { total, byRegion: { rId: count } }
+  const wallMap = {};
+  for (let w = 1; w <= numWalls; w++) wallMap[w] = { total: 0, byRegion: {} };
+  for (const b of inTruck) {
+    wallMap[b._wall].total++;
+    wallMap[b._wall].byRegion[b.regionId] = (wallMap[b._wall].byRegion[b.regionId] || 0) + 1;
+  }
+
+  // ── Grouper par région ──
+  const regionGroups = {};
+  for (const b of inTruck) {
+    if (!regionGroups[b.regionId]) regionGroups[b.regionId] = [];
+    regionGroups[b.regionId].push(b);
+  }
+
+  // ── Calculer le plan par région ──
+  const plan = [];
+  for (const [rId, rBags] of Object.entries(regionGroups)) {
+    const region = regions.find(r => r.id == rId);
+    const deepestWall = Math.max(...rBags.map(b => b._wall)); // mur le plus profond de cette région
+
+    // Pour chaque mur intermédiaire (1..deepestWall-1) :
+    // → compter les sacs ÉTRANGERS (autres régions) dans ce mur
+    // → si > WALL_TOLERANCE → obstacle réel, sinon négligeable
+    let rawBlockers = 0;       // total sacs étrangers sur le chemin
+    let effectiveCost = 0;     // coût après tolérance par mur
+    let hardWalls = 0;         // murs vraiment bloquants
+    const wallDetails = [];    // pour l'affichage
+
+    for (let w = 1; w < deepestWall; w++) {
+      const totalInWall   = wallMap[w].total || 0;
+      const foreignInWall = totalInWall - (wallMap[w].byRegion[rId] || 0);
+      rawBlockers += foreignInWall;
+      // Réduction pyramidale : ~25% des sacs d'un mur sont accessibles latéralement
+      const pyramidBonus  = Math.floor(totalInWall * PYRAMID_FACTOR);
+      const wallCost = Math.max(0, foreignInWall - pyramidBonus - WALL_TOLERANCE);
+      effectiveCost += wallCost;
+      if (wallCost > 0) hardWalls++;
+      wallDetails.push({ w, foreignInWall, totalInWall, pyramidBonus, wallCost });
+    }
+
+    // Accessibilité par sac
+    const sortedDoorFirst = [...rBags].sort((a, b) => a._wall - b._wall);
+    const bagsWithAccess = sortedDoorFirst.map(b => {
+      let rawB = 0, netB = 0;
+      for (let w = 1; w < b._wall; w++) {
+        const tot = wallMap[w].total || 0;
+        const f   = tot - (wallMap[w].byRegion[rId] || 0);
+        rawB += f;
+        netB += Math.max(0, f - Math.floor(tot * PYRAMID_FACTOR) - WALL_TOLERANCE);
+      }
+      return { ...b, rawBlockers: rawB, netBlockers: netB };
+    });
+
+    const avgWall = rBags.reduce((s, b) => s + b._wall, 0) / rBags.length;
+    const nearestWall = Math.min(...rBags.map(b => b._wall)); // 1 = portière
+    plan.push({ regionId: rId, region, bags: bagsWithAccess, effectiveCost, rawBlockers, hardWalls, deepestWall, avgWall, nearestWall, count: rBags.length, wallDetails });
+  }
+
+  // PRIORITÉ PORTIÈRE : on traite d'abord la région dont un sac touche le mur
+  // le plus proche de la portière (nearestWall ↑). Départage : effort ↑, puis mur moyen ↑.
+  plan.sort((a, b) => a.nearestWall - b.nearestWall || a.effectiveCost - b.effectiveCost || a.avgWall - b.avgWall);
+
+  // ── Rendu ──
+  resultsEl.style.display = 'block';
+  resultsEl.innerHTML = '';
+  const calcTime = new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
+
+  // Bannière règle d'or : on vide TOUJOURS le mur de la portière en premier
+  const ruleEl = document.createElement('div');
+  ruleEl.style.cssText = 'background:linear-gradient(135deg,#14532d,#166534);border:1px solid #22c55e;border-radius:10px;padding:12px 14px;margin-bottom:12px;';
+  ruleEl.innerHTML = `
+    <div style="font-size:14px;font-weight:800;color:#dcfce7;">🟢 Règle d'or : on vide d'abord le mur de la portière</div>
+    <div style="font-size:12px;color:#bbf7d0;margin-top:4px;">On décharge mur par mur, de la <strong>portière vers le fond</strong>. Le mur le plus proche de la portière (repère 🟢 ci-dessous) est toujours prioritaire : impossible d'atteindre un mur sans avoir vidé ceux qui sont devant.</div>`;
+  resultsEl.appendChild(ruleEl);
+
+  // Schéma des murs avec composition par région
+  const wallSchemaEl = document.createElement('div');
+  wallSchemaEl.style.cssText = 'background:#1e293b;border-radius:10px;padding:12px 14px;margin-bottom:12px;';
+  let wallSchemaHtml = `
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px;">🚛 Iveco 20m³ — ${N} sac${N>1?'s':''} · ${numWalls} mur${numWalls>1?'s':''} (~${bagsPerWall} sacs/mur)</div>
+    <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">Vue de dessus — chaque colonne = un mur pleine hauteur</div>
+    <div style="display:flex;gap:3px;align-items:flex-end;margin-bottom:6px;">`;
+
+  // Afficher portière (_wall=1) → fond (_wall=numWalls), gauche → droite
+  for (let w = 1; w <= numWalls; w++) {
+    const wData = wallMap[w];
+    let segHtml = '';
+    for (const r of regions) {
+      const cnt = wData.byRegion[r.id] || 0;
+      if (cnt > 0) {
+        const pct = Math.round(cnt / wData.total * 100);
+        segHtml += `<div style="height:${pct}%;background:${r.color};min-height:3px;" title="${r.name}: ${cnt}"></div>`;
+      }
+    }
+    wallSchemaHtml += `
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;">
+        <div style="width:100%;height:50px;background:#0f172a;border-radius:4px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;">${segHtml}</div>
+        <div style="font-size:9px;color:#64748b;">${w === 1 ? '🟢' : w === numWalls ? '⬛' : w}</div>
+      </div>`;
+  }
+  const sourceLabel = wallSource === 'explicit'
+    ? `✅ Murs réels (bouton "Nouveau mur" utilisé)`
+    : `⚠️ Murs estimés — utilise le bouton 🧱 au chargement pour plus de précision`;
+  wallSchemaHtml += `</div>
+    <div style="font-size:11px;color:#64748b;margin-bottom:4px;">Calculé à ${calcTime} · Tolérance ≤${WALL_TOLERANCE} sacs/mur</div>
+    <div style="font-size:11px;color:${wallSource === 'explicit' ? '#4ade80' : '#f97316'};">${sourceLabel}</div>`;
+  wallSchemaEl.innerHTML = wallSchemaHtml;
+  resultsEl.appendChild(wallSchemaEl);
+
+  const priorityLabels = ['1er','2e','3e','4e','5e','6e','7e','8e'];
+  const priorityClasses = ['p1','p2','p3','','','','',''];
+
+  plan.forEach((phase, idx) => {
+    const phaseEl = document.createElement('div');
+    phaseEl.className = 'plan-phase';
+    const pClass = priorityClasses[idx] || '';
+    const pLabel = (priorityLabels[idx] || (idx+1)+'e') + ' à décharger';
+
+    // Badge coût basé sur murs bloquants réels
+    let costBadge, costNote;
+    if (phase.effectiveCost === 0 && phase.rawBlockers === 0) {
+      costBadge = `<span class="cost-badge cost-ok">✓ Accès direct</span>`;
+      costNote = 'Aucun mur à traverser';
+    } else if (phase.effectiveCost === 0) {
+      costBadge = `<span class="cost-badge cost-ok">~ Quasi-direct</span>`;
+      costNote = `Sacs étrangers ≤${WALL_TOLERANCE}/mur — pose côté et continue`;
+    } else if (phase.hardWalls === 1) {
+      costBadge = `<span class="cost-badge cost-warn">⚠ 1 mur mixte</span>`;
+      costNote = `1 mur avec ${phase.rawBlockers} sacs étrangers à vider en premier`;
+    } else {
+      costBadge = `<span class="cost-badge" style="background:#7f1d1d;color:#fca5a5;">⛔ ${phase.hardWalls} murs à traverser</span>`;
+      costNote = `${phase.rawBlockers} sacs étrangers répartis sur ${phase.hardWalls} murs`;
+    }
+
+    phaseEl.innerHTML = `
+      <div class="plan-phase-header">
+        <span class="plan-phase-priority ${pClass}">${pLabel}</span>
+        <span class="plan-phase-name" style="color:${phase.region ? phase.region.color : '#94a3b8'}">${phase.region ? phase.region.name : '?'}</span>
+        <span class="plan-phase-meta">${phase.count} sac${phase.count>1?'s':''}</span>
+      </div>
+      <div class="plan-cost">${costBadge}<span style="color:#64748b;font-size:11px;">${costNote}</span></div>`;
+
+    // Sacs portière → fond
+    const listEl = document.createElement('div');
+    phase.bags.forEach((b, bi) => {
+      const row = document.createElement('div');
+      row.className = 'plan-bag-row';
+      let accessLabel;
+      if (b.netBlockers === 0 && b.rawBlockers === 0) {
+        accessLabel = `<span class="plan-bag-access access-direct">Direct</span>`;
+      } else if (b.netBlockers === 0) {
+        accessLabel = `<span class="plan-bag-access access-direct" style="opacity:0.75;">~Direct</span>`;
+      } else {
+        const murBloquants = phase.wallDetails.filter(wd => wd.w < b._wall && wd.wallCost > 0).length;
+        accessLabel = `<span class="plan-bag-access access-move">${murBloquants} mur${murBloquants>1?'s':''}</span>`;
+      }
+      row.innerHTML = `
+        <div class="plan-bag-num">${bi + 1}</div>
+        <img class="plan-bag-thumb" src="${b.photo}" alt="">
+        <div class="plan-bag-info">
+          <div style="font-size:13px;font-weight:600;">${b._wallLabel}</div>
+          <div class="plan-bag-depth">${b.device && b.device !== 'unknown' ? b.device : ''}</div>
+        </div>
+        ${accessLabel}`;
+      listEl.appendChild(row);
+    });
+    phaseEl.appendChild(listEl);
+    resultsEl.appendChild(phaseEl);
+  });
+
+  const noteEl = document.createElement('div');
+  noteEl.className = 'plan-note';
+  noteEl.textContent = '★ Dans chaque mur, tous les sacs sont accessibles (pleine largeur + hauteur) — l\'opérateur gère l\'empilement vertical.';
+  resultsEl.appendChild(noteEl);
+
+  document.getElementById('btn-plan').textContent = '🔄 Recalculer';
+}
+
+// ========== QUARANTAINE (module anti-erreur) ==========
+async function renderQuarantine() {
+  const quar = (await dbAll('quarantine')).sort((a, b) => b.createdAt - a.createdAt);
+  const grid = document.getElementById('quarantine-grid');
+  const empty = document.getElementById('quarantine-empty');
+  const allBtn = document.getElementById('quar-validate-all');
+  grid.innerHTML = '';
+  empty.style.display = quar.length === 0 ? 'block' : 'none';
+  if (allBtn) allBtn.style.display = quar.length === 0 ? 'none' : 'block';
+  for (const b of quar) {
+    const region = regions.find(r => r.id === b.regionId);
+    const card = document.createElement('div');
+    card.className = 'bag-card';
+    card.innerHTML = `<img src="${b.photo}" alt=""><div class="region-dot" style="background:${region ? region.color : '#64748b'}"></div><div class="qreason">${detReasonsText(b.quarantineReason)}</div>`;
+    card.onclick = () => openQuarantineDetail(b.id);
+    grid.appendChild(card);
+  }
+}
+
+let quarantineDetailId = null;
+async function openQuarantineDetail(id) {
+  const b = await dbGet('quarantine', id);
+  if (!b) return;
+  quarantineDetailId = id;
+  detailBagId = null;
+  detailContext = 'quarantine';
+  const r = regions.find(x => x.id === b.regionId);
+  document.getElementById('detail-modal-title').textContent = 'Photo à valider';
+  document.getElementById('detail-photo').src = b.photo;
+  let info = `${r ? r.name : '?'} — ${new Date(b.createdAt).toLocaleString('fr-FR')} · 🧱 Mur ${b.wallNumber || 1}`;
+  info += `<br><span style="color:#fbbf24;font-weight:700;">⚠️ ${detReasonsText(b.quarantineReason)}</span>`;
+  document.getElementById('detail-info').innerHTML = info;
+  const lp = document.getElementById('detail-label-photo');
+  if (b.labelPhoto) { lp.src = b.labelPhoto; lp.style.display = 'block'; } else { lp.style.display = 'none'; }
+  const actions = document.getElementById('detail-modal-actions');
+  actions.innerHTML = '';
+  const btnClose = document.createElement('button');
+  btnClose.className = 'btn-secondary'; btnClose.textContent = 'Fermer'; btnClose.onclick = closeBagDetail;
+  const btnReject = document.createElement('button');
+  btnReject.className = 'btn-danger'; btnReject.textContent = '🗑️ Rejeter'; btnReject.onclick = () => rejectQuarantineBag(quarantineDetailId);
+  const btnValid = document.createElement('button');
+  btnValid.className = 'btn-success'; btnValid.textContent = '✅ Valider'; btnValid.onclick = () => validateQuarantineBag(quarantineDetailId);
+  actions.appendChild(btnClose); actions.appendChild(btnReject); actions.appendChild(btnValid);
+  document.getElementById('bag-detail-modal').classList.add('show');
+}
+
+// Valide : la photo rejoint les sacs classiques (comptée + envoyée au tableur)
+async function validateQuarantineBag(id) {
+  const b = await dbGet('quarantine', id);
+  if (!b) return;
+  const reason = b.quarantineReason;
+  delete b.id; delete b.quarantineReason; delete b.flaggedAt;
+  const newId = await dbAdd('bags', b);
+  b.id = newId;
+  await dbDelete('quarantine', id);
+  await queueEvent('load', b);
+  await addHistory('load', b);
+  closeBagDetail();
+  toast('✓ Sac validé et compté');
+  render();
+  flushQueue(false);
+}
+
+// Rejette : la photo est définitivement écartée
+async function rejectQuarantineBag(id) {
+  await dbDelete('quarantine', id);
+  closeBagDetail();
+  toast('Photo rejetée');
+  render();
+}
+
+async function validateAllQuarantine() {
+  const quar = await dbAll('quarantine');
+  if (quar.length === 0) return;
+  if (!confirm(`Valider les ${quar.length} photo(s) en quarantaine ?\nElles seront comptées et synchronisées au tableur.`)) return;
+  for (const b of quar) {
+    const qid = b.id;
+    delete b.id; delete b.quarantineReason; delete b.flaggedAt;
+    const newId = await dbAdd('bags', b);
+    b.id = newId;
+    await dbDelete('quarantine', qid);
+    await queueEvent('load', b);
+    await addHistory('load', b);
+  }
+  toast(quar.length + ' photo(s) validée(s)');
+  render();
+  flushQueue(false);
+}
+
+async function updateDetection() {
+  settings.detection = settings.detection || {};
+  settings.detection.tooFast = document.getElementById('det-toofast').checked;
+  settings.detection.duplicate = document.getElementById('det-duplicate').checked;
+  settings.detection.noBag = document.getElementById('det-nobag').value;
+  await persistSettings();
+  toast('Détection mise à jour');
+}
+
+// ========== TOAST ==========
+let toastTimer;
+function toast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('warn');
+  t.classList.toggle('error', isError);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+function toastWarn(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('error');
+  t.classList.add('warn', 'show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+init();
+</script>
+</body>
+</html>
